@@ -2,8 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/db";
-import { queryMpesaStkPush } from "@/lib/payments/mpesa";
-import { reconcileDarajaTopUp } from "@/lib/payments/handlers/wallet-topups";
+import { queryDarajaStkPush } from "@/lib/payments/daraja";
+import { reconcileDarajaWalletTopUp } from "@/lib/payments/handlers/wallet-topups";
 
 interface DarajaCallback {
   Body?: {
@@ -58,8 +58,8 @@ export async function POST(
       return NextResponse.json({ received: false }, { status: 400 });
     }
 
-    const result = await queryMpesaStkPush(checkoutRequestId);
-    await reconcileDarajaTopUp(topUp.id, result);
+    const result = await queryDarajaStkPush(checkoutRequestId);
+    await reconcileDarajaWalletTopUp(topUp.id, result);
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error("[wallet-callback] Daraja verification failed", error);

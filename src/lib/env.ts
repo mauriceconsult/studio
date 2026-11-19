@@ -82,6 +82,8 @@ export const env = createEnv({
     MOMO_API_KEY: z.string().min(1),
 
     // ── Safaricom Daraja (Kenya M-Pesa) ──────────────────────────────────────
+    // DARAJA_* is canonical; credential and environment values may fall back to
+    // the corresponding legacy MPESA_* settings.
     MPESA_CONSUMER_KEY: z.string().min(1).optional(),
     MPESA_CONSUMER_SECRET: z.string().min(1).optional(),
     MPESA_CALLBACK_URL: z.string().url().optional(),

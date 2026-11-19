@@ -4,7 +4,7 @@ import {
   type MeterEvent,
   type PlanId,
 } from "@/lib/billing/market";
-import type { MpesaStkQueryResponse } from "@/lib/payments/mpesa";
+import type { DarajaStkQueryResponse } from "@/lib/payments/daraja";
 
 const PLAN_DURATION_DAYS = 30;
 
@@ -40,7 +40,7 @@ export async function recordMpesaFailure(
 
 export async function finalizeMpesaPayment(
   checkoutRequestId: string,
-  result: MpesaStkQueryResponse,
+  result: DarajaStkQueryResponse,
 ): Promise<void> {
   const resultCode = asResultCode(result.ResultCode);
   if (resultCode === null || resultCode !== 0) return;
@@ -153,7 +153,7 @@ export async function finalizeMpesaPayment(
 
 export async function reconcileMpesaPayment(
   checkoutRequestId: string,
-  result: MpesaStkQueryResponse,
+  result: DarajaStkQueryResponse,
 ): Promise<void> {
   const resultCode = asResultCode(result.ResultCode);
   if (resultCode === 0) {

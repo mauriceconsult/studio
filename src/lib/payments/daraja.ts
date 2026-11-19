@@ -1,6 +1,5 @@
 import { env } from "@/lib/env";
 import { normalizeKenyanPhone } from "@/lib/payments/phone";
-export { normalizeKenyanPhone } from "@/lib/payments/phone";
 
 const API_BASE_URL =
   (env.DARAJA_ENVIRONMENT ?? env.MPESA_ENVIRONMENT) === "production"
@@ -37,7 +36,7 @@ interface DarajaErrorResponse {
   ResponseDescription?: string;
 }
 
-export interface MpesaStkPushResponse {
+export interface DarajaStkPushResponse {
   MerchantRequestID: string;
   CheckoutRequestID: string;
   ResponseCode: string;
@@ -45,7 +44,7 @@ export interface MpesaStkPushResponse {
   CustomerMessage: string;
 }
 
-export interface MpesaStkQueryResponse {
+export interface DarajaStkQueryResponse {
   ResponseCode?: string;
   ResponseDescription?: string;
   ResultCode?: string | number;
@@ -54,7 +53,7 @@ export interface MpesaStkQueryResponse {
   MpesaReceiptNumber?: string;
 }
 
-export type StkResultStatus =
+export type DarajaStkResultStatus =
   | "successful"
   | "cancelled"
   | "wrong_pin"
@@ -63,9 +62,9 @@ export type StkResultStatus =
   | "failed"
   | "pending";
 
-export function mapStkResultCode(
+export function mapDarajaStkResultCode(
   code: string | number | undefined,
-): StkResultStatus {
+): DarajaStkResultStatus {
   if (code === undefined || code === null || code === "") return "pending";
   switch (Number(code)) {
     case 0:
@@ -153,26 +152,27 @@ async function darajaRequest<T>(
   return (await response.json()) as T;
 }
 
-export async function initiateMpesaStkPush(params: {
+export async function initiateDarajaStkPush(params: {
   amountKes: number;
   phone: string;
   accountReference: string;
   transactionDesc: string;
   callbackUrl?: string;
-}): Promise<MpesaStkPushResponse> {
+}): Promise<DarajaStkPushResponse> {
   if (!Number.isSafeInteger(params.amountKes) || params.amountKes < 1) {
     throw new Error("M-Pesa amount must be a positive whole number of KES");
   }
 
   const timestamp = nairobiTimestamp();
   const { shortcode, passkey } = credentials();
-  const callbackUrl = params.callbackUrl ?? env.MPESA_CALLBACK_URL;
+  const callbackUrl =
+    params.callbackUrl ?? env.DARAJA_CALLBACK_URL ?? env.MPESA_CALLBACK_URL;
   if (!callbackUrl) throw new Error("Daraja callback URL is not configured");
   const password = Buffer.from(
     `${shortcode}${passkey}${timestamp}`,
   ).toString("base64");
 
-  const response = await darajaRequest<MpesaStkPushResponse>(
+  const response = await darajaRequest<DarajaStkPushResponse>(
     "/mpesa/stkpush/v1/processrequest",
     {
       BusinessShortCode: shortcode,
@@ -198,16 +198,16 @@ export async function initiateMpesaStkPush(params: {
   return response;
 }
 
-export async function queryMpesaStkPush(
+export async function queryDarajaStkPush(
   checkoutRequestId: string,
-): Promise<MpesaStkQueryResponse> {
+): Promise<DarajaStkQueryResponse> {
   const timestamp = nairobiTimestamp();
   const { shortcode, passkey } = credentials();
   const password = Buffer.from(
     `${shortcode}${passkey}${timestamp}`,
   ).toString("base64");
 
-  return darajaRequest<MpesaStkQueryResponse>(
+  return darajaRequest<DarajaStkQueryResponse>(
     "/mpesa/stkpushquery/v1/query",
     {
       BusinessShortCode: shortcode,

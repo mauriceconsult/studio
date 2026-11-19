@@ -26,6 +26,14 @@ Configure these server-only variables in the deployment environment:
 | `KES_PER_USD` | USD/KES mid-market rate plus pricing buffer; default `136.5` |
 | `CRON_SECRET` | At least 32 characters; authorizes the scheduled stale-attempt reconcile job |
 
+Use the `DARAJA_*` names for new configuration. For backwards compatibility,
+the Daraja client and env checker also accept `MPESA_CONSUMER_KEY`,
+`MPESA_CONSUMER_SECRET`, `MPESA_BUSINESS_SHORTCODE`, `MPESA_PASSKEY`, and
+`MPESA_ENVIRONMENT` as aliases when the corresponding `DARAJA_*` value is
+unset. `DARAJA_CALLBACK_URL` and `DARAJA_CALLBACK_TOKEN` are still required for
+the tokenized wallet callback; the legacy `MPESA_CALLBACK_URL` does not replace
+them. `MPESA_ENABLED` is a separate feature flag and defaults to `false`.
+
 Use the sandbox credentials and a publicly reachable callback URL for testing.
 Production credentials, shortcode, passkey, and callback configuration must be
 the production values issued for the business. Never expose these values to the

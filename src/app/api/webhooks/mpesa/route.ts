@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { queryMpesaStkPush } from "@/lib/payments/mpesa";
+import { queryDarajaStkPush } from "@/lib/payments/daraja";
 import {
   finalizeMpesaPayment,
   reconcileMpesaPayment,
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: false }, { status: 400 });
     }
 
-    const verified = await queryMpesaStkPush(checkoutRequestId);
+    const verified = await queryDarajaStkPush(checkoutRequestId);
     if (verified.ResultCode === 0) {
       await finalizeMpesaPayment(checkoutRequestId, verified);
     } else if (verified.ResultCode !== undefined) {

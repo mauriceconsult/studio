@@ -33,11 +33,13 @@ import {
   type MarketOrUnresolved,
 } from "@/lib/billing/market";
 import {
-  initiateMpesaStkPush,
+  initiateDarajaStkPush,
+  queryDarajaStkPush,
+} from "@/lib/payments/daraja";
+import {
+  lastFourPhoneDigits,
   normalizeKenyanPhone,
-  queryMpesaStkPush,
-} from "@/lib/payments/mpesa";
-import { lastFourPhoneDigits } from "@/lib/payments/phone";
+} from "@/lib/payments/phone";
 import {
   reconcileMpesaPayment,
 } from "@/lib/payments/handlers/mpesa";
@@ -601,7 +603,7 @@ export const billingRouter = createTRPCRouter({
         });
 
         try {
-          const stk = await initiateMpesaStkPush({
+          const stk = await initiateDarajaStkPush({
             amountKes,
             phone,
             accountReference: `ST${payment.id}`,
@@ -684,7 +686,7 @@ export const billingRouter = createTRPCRouter({
         });
 
         try {
-          const stk = await initiateMpesaStkPush({
+          const stk = await initiateDarajaStkPush({
             amountKes,
             phone,
             accountReference: `ST${payment.id}`,
@@ -737,7 +739,7 @@ export const billingRouter = createTRPCRouter({
       }
 
       if (payment.status === "pending" && payment.checkoutRequestId) {
-        const result = await queryMpesaStkPush(payment.checkoutRequestId);
+        const result = await queryDarajaStkPush(payment.checkoutRequestId);
         await reconcileMpesaPayment(payment.checkoutRequestId, result);
       }
 

@@ -10,12 +10,12 @@ import {
   normalizeKenyanPhone,
 } from "@/lib/payments/providers";
 import {
-  initiateMpesaStkPush,
-  queryMpesaStkPush,
-} from "@/lib/payments/mpesa";
+  initiateDarajaStkPush,
+  queryDarajaStkPush,
+} from "@/lib/payments/daraja";
 import {
   failWalletTopUp,
-  reconcileDarajaTopUp,
+  reconcileDarajaWalletTopUp,
   settleWalletTopUp,
 } from "@/lib/payments/handlers/wallet-topups";
 import { getBillingStatus } from "@/lib/platform";
@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
       ) {
         throw new Error("DARAJA_CALLBACK_URL must use the tokenized callback path over HTTPS");
       }
-      const stk = await initiateMpesaStkPush({
+      const stk = await initiateDarajaStkPush({
         amountKes: amount,
         phone,
         accountReference: `W${topUp.id.slice(-11)}`,
@@ -188,8 +188,8 @@ export async function GET(request: NextRequest) {
 
   if (topUp.status === "pending") {
     if (topUp.provider === "MPESA" && topUp.checkoutRequestId) {
-      const result = await queryMpesaStkPush(topUp.checkoutRequestId);
-      await reconcileDarajaTopUp(topUp.id, result);
+      const result = await queryDarajaStkPush(topUp.checkoutRequestId);
+      await reconcileDarajaWalletTopUp(topUp.id, result);
     } else if (topUp.provider === "MTN" && topUp.referenceId) {
       const result = await getBillingStatus(topUp.referenceId);
       if (result.status === "SUCCESSFUL") await settleWalletTopUp(topUp.id);

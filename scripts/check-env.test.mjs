@@ -96,6 +96,37 @@ test("validates Daraja settings only when M-Pesa is enabled", () => {
   assert.deepEqual(validateEnv(vars), []);
 });
 
+test("accepts legacy MPESA credential names for Daraja when enabled", () => {
+  const vars = validEnv();
+  vars.MPESA_ENABLED = "true";
+  vars.KES_PER_USD = "136.5";
+  vars.MPESA_CONSUMER_KEY = "consumer-key";
+  vars.MPESA_CONSUMER_SECRET = "consumer-secret";
+  vars.MPESA_BUSINESS_SHORTCODE = "123456";
+  vars.MPESA_PASSKEY = "p".repeat(20);
+  vars.DARAJA_CALLBACK_TOKEN = "t".repeat(32);
+  vars.DARAJA_CALLBACK_URL = `https://studio.example.test/api/callbacks/${vars.DARAJA_CALLBACK_TOKEN}`;
+  vars.MPESA_ENVIRONMENT = "sandbox";
+
+  assert.deepEqual(validateEnv(vars), []);
+});
+
+test("requires the tokenized Daraja callback instead of the legacy M-Pesa URL", () => {
+  const vars = validEnv();
+  vars.MPESA_ENABLED = "true";
+  vars.KES_PER_USD = "136.5";
+  vars.MPESA_CONSUMER_KEY = "consumer-key";
+  vars.MPESA_CONSUMER_SECRET = "consumer-secret";
+  vars.MPESA_BUSINESS_SHORTCODE = "123456";
+  vars.MPESA_PASSKEY = "p".repeat(20);
+  vars.MPESA_CALLBACK_URL = "https://studio.example.test/api/webhooks/mpesa";
+  vars.MPESA_ENVIRONMENT = "sandbox";
+
+  const missingNames = validateEnv(vars).map(({ name }) => name);
+  assert(missingNames.includes("DARAJA_CALLBACK_URL"));
+  assert(missingNames.includes("DARAJA_CALLBACK_TOKEN"));
+});
+
 test("rejects invalid Daraja URLs, short secrets, and trailing newlines", () => {
   const vars = validEnv();
   vars.MPESA_ENABLED = "true";

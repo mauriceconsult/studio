@@ -19,12 +19,12 @@ process.env.CLIP_FAL_PRICE_PER_SECOND_720P = "0.08";
 let quoteSong: typeof import("./quote").quoteSong;
 let toPublicQuote: typeof import("./quote").toPublicQuote;
 let normalizeKenyanPhone: typeof import("../payments/phone").normalizeKenyanPhone;
-let mapStkResultCode: typeof import("../payments/mpesa").mapStkResultCode;
+let mapDarajaStkResultCode: typeof import("../payments/daraja").mapDarajaStkResultCode;
 
 before(async () => {
   ({ quoteSong, toPublicQuote } = await import("./quote"));
   ({ normalizeKenyanPhone } = await import("../payments/phone"));
-  ({ mapStkResultCode } = await import("../payments/mpesa"));
+  ({ mapDarajaStkResultCode } = await import("../payments/daraja"));
 });
 
 test("normalizes Kenyan 07xx, 01xx, and +254 phone numbers", () => {
@@ -49,10 +49,10 @@ test("quotes the same USD cost independently in UGX and KES", () => {
 });
 
 test("maps Daraja terminal result codes to explicit statuses", () => {
-  assert.equal(mapStkResultCode(0), "successful");
-  assert.equal(mapStkResultCode(1032), "cancelled");
-  assert.equal(mapStkResultCode(2001), "wrong_pin");
-  assert.equal(mapStkResultCode(1037), "timeout");
-  assert.equal(mapStkResultCode(1), "insufficient_funds");
-  assert.equal(mapStkResultCode(undefined), "pending");
+  assert.equal(mapDarajaStkResultCode(0), "successful");
+  assert.equal(mapDarajaStkResultCode(1032), "cancelled");
+  assert.equal(mapDarajaStkResultCode(2001), "wrong_pin");
+  assert.equal(mapDarajaStkResultCode(1037), "timeout");
+  assert.equal(mapDarajaStkResultCode(1), "insufficient_funds");
+  assert.equal(mapDarajaStkResultCode(undefined), "pending");
 });

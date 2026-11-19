@@ -3,10 +3,10 @@ import { NextResponse } from "next/server";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/db";
 import { getBillingStatus } from "@/lib/platform";
-import { queryMpesaStkPush } from "@/lib/payments/mpesa";
+import { queryDarajaStkPush } from "@/lib/payments/daraja";
 import {
   failWalletTopUp,
-  reconcileDarajaTopUp,
+  reconcileDarajaWalletTopUp,
   settleWalletTopUp,
 } from "@/lib/payments/handlers/wallet-topups";
 
@@ -33,8 +33,8 @@ export async function POST(request: Request) {
   });
   const results = await Promise.allSettled(attempts.map(async (attempt) => {
     if (attempt.provider === "MPESA" && attempt.checkoutRequestId) {
-      const result = await queryMpesaStkPush(attempt.checkoutRequestId);
-      await reconcileDarajaTopUp(attempt.id, result);
+      const result = await queryDarajaStkPush(attempt.checkoutRequestId);
+      await reconcileDarajaWalletTopUp(attempt.id, result);
     } else if (attempt.provider === "MTN" && attempt.referenceId) {
       const result = await getBillingStatus(attempt.referenceId);
       if (result.status === "SUCCESSFUL") await settleWalletTopUp(attempt.id);

@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/db";
 import { creditWalletAmount } from "@/lib/billing/wallet";
 import {
-  mapStkResultCode,
-  type MpesaStkQueryResponse,
-} from "@/lib/payments/mpesa";
+  mapDarajaStkResultCode,
+  type DarajaStkQueryResponse,
+} from "@/lib/payments/daraja";
 
 const RESULT_DESCRIPTIONS: Record<string, string> = {
   "0": "Payment successful",
@@ -58,11 +58,11 @@ export async function failWalletTopUp(
   });
 }
 
-export async function reconcileDarajaTopUp(
+export async function reconcileDarajaWalletTopUp(
   id: string,
-  result: MpesaStkQueryResponse,
+  result: DarajaStkQueryResponse,
 ): Promise<void> {
-  const mapped = mapStkResultCode(result.ResultCode);
+  const mapped = mapDarajaStkResultCode(result.ResultCode);
   if (mapped === "pending") return;
   if (mapped === "successful") {
     await prisma.$transaction(async (tx) => {

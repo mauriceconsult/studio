@@ -42,14 +42,14 @@ export const REQUIRED = [
 ];
 
 const SECRETS = ["SONG_WEBHOOK_SECRET", "CLIP_WEBHOOK_SECRET"];
-const CONDITIONAL_DARAJA = [
-  "DARAJA_CONSUMER_KEY",
-  "DARAJA_CONSUMER_SECRET",
-  "DARAJA_SHORTCODE",
-  "DARAJA_PASSKEY",
-  "DARAJA_CALLBACK_URL",
-  "DARAJA_CALLBACK_TOKEN",
-  "DARAJA_ENVIRONMENT",
+const DARAJA_SETTINGS = [
+  { name: "DARAJA_CONSUMER_KEY", legacyName: "MPESA_CONSUMER_KEY" },
+  { name: "DARAJA_CONSUMER_SECRET", legacyName: "MPESA_CONSUMER_SECRET" },
+  { name: "DARAJA_SHORTCODE", legacyName: "MPESA_BUSINESS_SHORTCODE" },
+  { name: "DARAJA_PASSKEY", legacyName: "MPESA_PASSKEY" },
+  { name: "DARAJA_CALLBACK_URL" },
+  { name: "DARAJA_CALLBACK_TOKEN" },
+  { name: "DARAJA_ENVIRONMENT", legacyName: "MPESA_ENVIRONMENT" },
 ];
 const URLS = [
   "APP_URL",
@@ -64,6 +64,7 @@ const URLS = [
   "NEXT_PUBLIC_MAXNOVATE_URL",
   "NEXT_PUBLIC_VENDLY_URL",
   "DARAJA_CALLBACK_URL",
+  "MPESA_CALLBACK_URL",
 ];
 
 export function validateEnv(vars) {
@@ -153,8 +154,14 @@ export function validateEnv(vars) {
   ) {
     issue("MPESA_ENABLED", "must be true or false");
   }
-  for (const name of CONDITIONAL_DARAJA) {
-    const value = vars[name];
+  for (const { name, legacyName } of DARAJA_SETTINGS) {
+    const activeName =
+      vars[name] !== undefined && vars[name].trim() !== ""
+        ? name
+        : legacyName && vars[legacyName] !== undefined && vars[legacyName].trim() !== ""
+          ? legacyName
+          : name;
+    const value = vars[activeName];
     if (value === undefined || value.trim() === "") {
       if (mpesaEnabled) {
         issue(name, value === undefined ? "missing while MPESA_ENABLED=true" : "empty");
