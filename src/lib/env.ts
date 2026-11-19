@@ -41,6 +41,11 @@ export const env = createEnv({
     CLIP_FAL_PRICE_PER_SECOND_720P: z.coerce.number().positive().default(0.08),
     STILL_FAL_MODEL: z.string().min(1).default("fal-ai/flux/schnell"),
     PRICING_USD_UGX: z.coerce.number().positive().default(5000),
+    KES_PER_USD: z.coerce.number().positive().default(136.5),
+    MPESA_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
     PRICING_MOMO_PAYMENT_FEE: z.coerce.number().min(0).max(0.99).default(0.03),
     PRICING_POLAR_PAYMENT_FEE: z.coerce.number().min(0).max(0.99).default(0.04),
     PRICING_SONG_COST_PER_SECOND_USD: z.coerce.number().positive().default(0.0003),
@@ -77,12 +82,21 @@ export const env = createEnv({
     MOMO_API_KEY: z.string().min(1),
 
     // ── Safaricom Daraja (Kenya M-Pesa) ──────────────────────────────────────
-    MPESA_CONSUMER_KEY: z.string().min(1),
-    MPESA_CONSUMER_SECRET: z.string().min(1),
-    MPESA_CALLBACK_URL: z.string().url(),
+    MPESA_CONSUMER_KEY: z.string().min(1).optional(),
+    MPESA_CONSUMER_SECRET: z.string().min(1).optional(),
+    MPESA_CALLBACK_URL: z.string().url().optional(),
     MPESA_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
-    MPESA_BUSINESS_SHORTCODE: z.string().min(1),
-    MPESA_PASSKEY: z.string().min(1),
+    MPESA_BUSINESS_SHORTCODE: z.string().min(1).optional(),
+    MPESA_PASSKEY: z.string().min(1).optional(),
+    DARAJA_CONSUMER_KEY: z.string().min(1).optional(),
+    DARAJA_CONSUMER_SECRET: z.string().min(1).optional(),
+    DARAJA_SHORTCODE: z.string().min(1).optional(),
+    DARAJA_PASSKEY: z.string().min(1).optional(),
+    DARAJA_CALLBACK_URL: z.string().url().optional(),
+    DARAJA_CALLBACK_TOKEN: z.string().min(32).optional(),
+    DARAJA_ENVIRONMENT: z.enum(["sandbox", "production"]).optional(),
+    WALLET_RECONCILE_SECRET: z.string().min(32).optional(),
+    CRON_SECRET: z.string().min(32).optional(),
   },
 
   // ── Client-exposed vars ─────────────────────────────────────────────────────

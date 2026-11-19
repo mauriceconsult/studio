@@ -7,6 +7,8 @@ const isPublicRoute = createRouteMatcher([
   "/org-selection(.*)",
   "/api/generate-video",
   "/api/trpc(.*)",
+  "/api/callbacks/(.*)",
+  "/monitoring(.*)",
 ]);
 
 const isApiRoute = createRouteMatcher([

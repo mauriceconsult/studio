@@ -102,7 +102,7 @@ export async function finalizeMpesaPayment(
         update: {
           plan,
           status: "active",
-          phone: payment.phone,
+          phoneLast4: payment.phoneLast4,
           referenceId: checkoutRequestId,
           expiresAt,
         },
@@ -110,7 +110,7 @@ export async function finalizeMpesaPayment(
           orgId: payment.orgId,
           plan,
           status: "active",
-          phone: payment.phone,
+          phoneLast4: payment.phoneLast4,
           referenceId: checkoutRequestId,
           expiresAt,
         },

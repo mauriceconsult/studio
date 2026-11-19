@@ -38,7 +38,28 @@ enum OutputFormat {
   MP3_44100
   WAV
   PCM_16000
-  FLAC          // new
+  FLAC // new
+}
+
+enum WalletCurrency {
+  UGX
+  KES
+}
+
+enum WalletProvider {
+  MTN
+  MPESA
+}
+
+enum WalletTopUpStatus {
+  pending
+  successful
+  failed
+  cancelled
+  wrong_pin
+  timeout
+  insufficient_funds
+  review
 }
 
 model Voice {
@@ -55,7 +76,7 @@ model Voice {
   r2ObjectKey String?
   previewUrl  String?
 
-  generations Generation[]
+  generations     Generation[]
   songGenerations SongGeneration[]
 
   deletedAt DateTime?
@@ -72,7 +93,7 @@ model Generation {
 
   orgId  String
   // userId kept for audit trail — who in the org triggered this
-  userId String?  // ← optional, not required for access control
+  userId String? // ← optional, not required for access control
 
   voiceId String?
   voice   Voice?  @relation(fields: [voiceId], references: [id], onDelete: SetNull)
@@ -102,8 +123,8 @@ model Generation {
   status       GenerationStatus @default(PENDING)
   errorMessage String?
 
-  usageRecord UsageRecord?
-   platformUserId String? // for multi-tenant orgs, tracks which end-user triggered this generation (if known)
+  usageRecord    UsageRecord?
+  platformUserId String? // for multi-tenant orgs, tracks which end-user triggered this generation (if known)
 
   deletedAt DateTime?
   createdAt DateTime  @default(now())
@@ -118,45 +139,48 @@ model Generation {
 model UsageRecord {
   id String @id @default(cuid())
 
-  orgId          String
-  month          Int       // 1–12
-  year           Int
+  orgId String
+  month Int // 1–12
+  year  Int
 
   // ── Polymorphic generation source ──────────────────────────────────────────
   // Exactly one of these will be set per row. The others are null.
   // This replaces the single generationId field that only covered TTS.
 
-  generationId      String?          @unique
-  generation        Generation?      @relation(fields: [generationId], references: [id])
+  generationId String?     @unique
+  generation   Generation? @relation(fields: [generationId], references: [id])
 
   imageGenerationId String?          @unique
   imageGeneration   ImageGeneration? @relation(fields: [imageGenerationId], references: [id])
 
-  textGenerationId  String?          @unique
-  textGeneration    TextGeneration?  @relation(fields: [textGenerationId], references: [id])
+  textGenerationId String?         @unique
+  textGeneration   TextGeneration? @relation(fields: [textGenerationId], references: [id])
 
   lyricsGenerationId String?           @unique
   lyricsGeneration   LyricsGeneration? @relation(fields: [lyricsGenerationId], references: [id])
 
-  songGenerationId String?          @unique
-  songGeneration   SongGeneration?  @relation(fields: [songGenerationId], references: [id])
+  songGenerationId String?         @unique
+  songGeneration   SongGeneration? @relation(fields: [songGenerationId], references: [id])
 
-  videoClipGenerationId String?            @unique
+  videoClipGenerationId String?              @unique
   videoClipGeneration   VideoClipGeneration? @relation(fields: [videoClipGenerationId], references: [id])
 
   // ── Consumed units (what was charged) ─────────────────────────────────────
   // Set the relevant field, leave others null.
   // Keeps per-type metering separate so billing stays clean.
 
-  charactersUsed Int?    // TTS: characters synthesised
-  imagesUsed     Int?    // Image: number of images generated (usually 1)
-  tokensUsed     Int?    // Text: LLM tokens consumed
-  lyricsUsed     Int?    // Lyrics: number of lyrics generated
+  charactersUsed   Int? // TTS: characters synthesised
+  imagesUsed       Int? // Image: number of images generated (usually 1)
+  tokensUsed       Int? // Text: LLM tokens consumed
+  lyricsUsed       Int? // Lyrics: number of lyrics generated
   audioSecondsUsed Int?
   videoSecondsUsed Int?
-  costMicroUsd Int?
-  chargedUgx   Int?
-  createdAt DateTime @default(now())
+  costMicroUsd     Int?
+  chargedUgx       Int?
+  chargedKes       Int?
+  currency         WalletCurrency?
+  chargedAmount    Int?
+  createdAt        DateTime        @default(now())
 
   @@index([orgId])
   @@index([orgId, month, year])
@@ -172,15 +196,15 @@ model UsageRecord {
 model MomoSubscription {
   id          String   @id @default(cuid())
   orgId       String   @unique
-  plan        String   // "starter" | "pro"
-  status      String   // "active" | "expired" | "cancelled"
+  plan        String // "starter" | "pro"
+  status      String // "active" | "expired" | "cancelled"
   phone       String
-  referenceId String   // MoMo transaction reference
+  referenceId String // MoMo transaction reference
   expiresAt   DateTime
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  credits     MomoCredits?
+  credits MomoCredits?
 }
 
 // ─── MoMo Credit Ledger ───────────────────────────────────────────────────────
@@ -188,37 +212,39 @@ model MomoSubscription {
 // Polar handles this natively via meters; we replicate the concept for MoMo.
 
 model MomoCredits {
-  id                     String   @id @default(cuid())
-  orgId                  String   @unique
-  subscriptionId         String   @unique
+  id             String @id @default(cuid())
+  orgId          String @unique
+  subscriptionId String @unique
 
   // Included plan units (reset monthly)
-  minutesRemaining  Int  @default(0)
-  charsRemaining         Int      @default(0)
-  voicesRemaining        Int      @default(0)
+  minutesRemaining Int @default(0)
+  charsRemaining   Int @default(0)
+  voicesRemaining  Int @default(0)
 
   // PAYG top-up balance in UGX (carried over, never expires)
-  topUpBalanceUgx        Int      @default(0)
+  topUpBalanceUgx Int @default(0)
 
-  updatedAt              DateTime @updatedAt
+  updatedAt DateTime @updatedAt
 
-  subscription           MomoSubscription @relation(fields: [subscriptionId], references: [id])
+  subscription MomoSubscription @relation(fields: [subscriptionId], references: [id])
 }
 
 // ─── MoMo Top-Up Requests ────────────────────────────────────────────────────
 // Tracks inline PAYG top-up payments initiated mid-generation.
 
 model MomoTopUp {
-  id          String   @id @default(cuid())
+  id          String         @id @default(cuid())
   orgId       String
-  phone       String
+  phoneLast4  String
   amountUgx   Int
-  meter       String   // "videos_generated" | "characters_synthesized" | "voices_cloned"
-  quantity    Int      // units being topped up
-  referenceId String?  // MoMo transaction reference (set after initiation)
-  status      String   @default("pending") // "pending" | "successful" | "failed"
-  jobId       String?  // if top-up is tied to a paused job
-  createdAt   DateTime @default(now())
+  currency    WalletCurrency @default(UGX)
+  provider    WalletProvider @default(MTN)
+  meter       String // "videos_generated" | "characters_synthesized" | "voices_cloned"
+  quantity    Int // units being topped up
+  referenceId String? // MoMo transaction reference (set after initiation)
+  status      String         @default("pending") // "pending" | "successful" | "failed"
+  jobId       String? // if top-up is tied to a paused job
+  createdAt   DateTime       @default(now())
 }
 
 // ─── Safaricom Daraja (Kenya M-Pesa) ────────────────────────────────────────
@@ -230,50 +256,92 @@ model MpesaSubscription {
   orgId       String   @unique
   plan        String
   status      String
-  phone       String
+  phoneLast4  String
   referenceId String   @unique
   expiresAt   DateTime
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  credits     MpesaCredits?
+  credits MpesaCredits?
 }
 
 model MpesaCredits {
-  id                String   @id @default(cuid())
-  orgId             String   @unique
-  subscriptionId    String   @unique
-  minutesRemaining  Int      @default(0)
-  charsRemaining    Int      @default(0)
-  voicesRemaining   Int      @default(0)
-  topUpBalanceUgx   Int      @default(0)
-  updatedAt         DateTime @updatedAt
+  id               String   @id @default(cuid())
+  orgId            String   @unique
+  subscriptionId   String   @unique
+  minutesRemaining Int      @default(0)
+  charsRemaining   Int      @default(0)
+  voicesRemaining  Int      @default(0)
+  topUpBalanceUgx  Int      @default(0)
+  updatedAt        DateTime @updatedAt
 
-  subscription      MpesaSubscription @relation(fields: [subscriptionId], references: [id])
+  subscription MpesaSubscription @relation(fields: [subscriptionId], references: [id])
 }
 
 model MpesaPayment {
-  id                    String   @id @default(cuid())
-  orgId                 String
-  phone                 String
-  purpose               String
-  amountKes             Int
-  amountUgxEquivalent   Int
-  status                String   @default("pending")
-  plan                  String?
-  meter                 String?
-  quantity              Int?
-  jobId                 String?
-  checkoutRequestId     String?  @unique
-  merchantRequestId     String?
-  receipt               String?
-  resultCode            String?
-  resultDescription     String?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                  String         @id @default(cuid())
+  orgId               String
+  phoneLast4          String
+  purpose             String
+  amountKes           Int
+  amountUgxEquivalent Int
+  currency            WalletCurrency @default(KES)
+  provider            WalletProvider @default(MPESA)
+  status              String         @default("pending")
+  plan                String?
+  meter               String?
+  quantity            Int?
+  jobId               String?
+  checkoutRequestId   String?        @unique
+  merchantRequestId   String?
+  receipt             String?
+  resultCode          String?
+  resultDescription   String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
 
   @@index([orgId, createdAt])
   @@index([status, createdAt])
+}
+
+model KesWallet {
+  id        String   @id @default(cuid())
+  orgId     String   @unique
+  balance   Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model WalletTopUp {
+  id                String            @id @default(cuid())
+  orgId             String
+  currency          WalletCurrency
+  provider          WalletProvider
+  amount            Int
+  phoneLast4        String
+  status            WalletTopUpStatus @default(pending)
+  referenceId       String?           @unique
+  checkoutRequestId String?           @unique
+  merchantRequestId String?
+  resultCode        String?
+  receipt           String?
+  resultDescription String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([orgId, createdAt])
+  @@index([status, createdAt])
+}
+
+model WalletTransaction {
+  id             String         @id @default(cuid())
+  orgId          String
+  currency       WalletCurrency
+  amount         Int
+  kind           String
+  idempotencyKey String         @unique
+  createdAt      DateTime       @default(now())
+
+  @@index([orgId, currency, createdAt])
 }
 
 // Add these models to your existing schema.prisma
@@ -288,24 +356,24 @@ enum JobStatus {
 }
 
 model Course {
-  id             String    @id @default(cuid())
+  id             String @id @default(cuid())
   userId         String
   organizationId String
 
-  title          String
-  script         String    @db.Text
+  title  String
+  script String @db.Text
 
-  status         JobStatus @default(pending)
-  progress       Int       @default(0)
+  status   JobStatus @default(pending)
+  progress Int       @default(0)
 
   // Structured output from PLATFORM_API — stored as JSON
-  result         Json?
+  result Json?
 
-  externalJobId  String?   // ID returned by PLATFORM_API_URL
-  errorMessage   String?
+  externalJobId String? // ID returned by PLATFORM_API_URL
+  errorMessage  String?
 
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([organizationId])
@@ -313,27 +381,27 @@ model Course {
 }
 
 model Video {
-  id             String    @id @default(cuid())
+  id             String @id @default(cuid())
   userId         String
   organizationId String
 
-  title          String
-  script         String    @db.Text
+  title  String
+  script String @db.Text
 
-  status         JobStatus @default(pending)
-  progress       Int       @default(0)
+  status   JobStatus @default(pending)
+  progress Int       @default(0)
 
   // R2 URL of the rendered video, populated when status = done
-  outputUrl      String?
+  outputUrl String?
 
-  externalJobId  String?   // ID returned by INSTASKUL_URL
-  errorMessage   String?
+  externalJobId String? // ID returned by INSTASKUL_URL
+  errorMessage  String?
 
   // Optional: duration in seconds, populated after rendering
   durationSeconds Int?
 
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([organizationId])
@@ -343,27 +411,30 @@ model Video {
 
 // ── 4. Studio: add ImageGeneration model ────────────────────────────────────
 model ImageGeneration {
-  id             String           @id @default(cuid())
-  orgId          String
-  platformUserId String?
-  prompt         String           @db.Text
-  style          String?
-  outputUrl      String?
-  width          Int              @default(1920)
-  height         Int              @default(1080)
-  status         GenerationStatus @default(PENDING)
-  errorMessage   String?
-  costMicroUsd   Int?
-  costUgx        Int?
-  priceUgx       Int?
-  priceUsdCents  Int?
-  pricingRail    String?
-  sourceApp      String           @default("studio")
-  sourceEntityId String?
+  id               String           @id @default(cuid())
+  orgId            String
+  platformUserId   String?
+  prompt           String           @db.Text
+  style            String?
+  outputUrl        String?
+  width            Int              @default(1920)
+  height           Int              @default(1080)
+  status           GenerationStatus @default(PENDING)
+  errorMessage     String?
+  costMicroUsd     Int?
+  costUgx          Int?
+  priceUgx         Int?
+  priceKes         Int?
+  reservedAmount   Int?
+  reservedCurrency WalletCurrency?
+  priceUsdCents    Int?
+  pricingRail      String?
+  sourceApp        String           @default("studio")
+  sourceEntityId   String?
 
   // Back-relation — owned by UsageRecord
-  usageRecord    UsageRecord?
-  asset          MediaAsset?
+  usageRecord UsageRecord?
+  asset       MediaAsset?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -389,7 +460,7 @@ model TextGeneration {
   sourceEntityId String?
 
   // Back-relation — owned by UsageRecord
-  usageRecord    UsageRecord?
+  usageRecord UsageRecord?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -411,7 +482,7 @@ enum SongStructureSection {
 }
 
 model LyricsGeneration {
-  id             String @id @default(cuid())
+  id             String  @id @default(cuid())
   orgId          String
   platformUserId String? // which end-user triggered this, if known — matches ImageGeneration/TextGeneration
 
@@ -455,7 +526,7 @@ model SongGeneration {
   id             String  @id @default(cuid())
   orgId          String
   platformUserId String?
-  seed Int?     // new: lets "regenerate this exact take" work later
+  seed           Int? // new: lets "regenerate this exact take" work later
 
   // Input
   lyrics                String  @db.Text // user-written, with [Verse]/[Chorus] tags
@@ -471,19 +542,22 @@ model SongGeneration {
   vocalStyle String? // what actually went into the prompt
 
   // Provider job
-  provider      String  // "ace-step" | "minimax" | ...
+  provider      String // "ace-step" | "minimax" | ...
   providerJobId String?
 
   // Output
-  outputFormat    OutputFormat @default(MP3_44100)
-  r2ObjectKey     String?
-  durationSeconds Float?
-  fileSize        Int?
-  costMicroUsd    Int?
-  costUgx         Int?
-  priceUgx        Int?
-  priceUsdCents   Int?
-  pricingRail     String?
+  outputFormat     OutputFormat    @default(MP3_44100)
+  r2ObjectKey      String?
+  durationSeconds  Float?
+  fileSize         Int?
+  costMicroUsd     Int?
+  costUgx          Int?
+  priceUgx         Int?
+  priceKes         Int?
+  reservedAmount   Int?
+  reservedCurrency WalletCurrency?
+  priceUsdCents    Int?
+  pricingRail      String?
 
   status       GenerationStatus @default(PENDING)
   errorMessage String?
@@ -492,7 +566,7 @@ model SongGeneration {
   sourceEntityId String?
 
   usageRecord UsageRecord?
-  outputAsset MediaAsset? @relation("SongOutput")
+  outputAsset MediaAsset?  @relation("SongOutput")
 
   deletedAt DateTime?
   createdAt DateTime  @default(now())
@@ -531,7 +605,7 @@ enum ProjectStatus {
 }
 
 model MediaAsset {
-  id             String      @id @default(cuid())
+  id             String  @id @default(cuid())
   orgId          String
   platformUserId String?
 
@@ -541,16 +615,16 @@ model MediaAsset {
   r2ObjectKey String
   mimeType    String
   fileSize    Int?
-  durationMs  Int?          // audio/video
+  durationMs  Int? // audio/video
   width       Int?
   height      Int?
 
   // Provenance, set only when origin = AI_GENERATED
-  songGenerationId String?             @unique
-  songGeneration   SongGeneration?     @relation("SongOutput", fields: [songGenerationId], references: [id], onDelete: SetNull)
-  imageGenerationId String?            @unique
-  imageGeneration   ImageGeneration?   @relation(fields: [imageGenerationId], references: [id], onDelete: SetNull)
-  videoClipGenerationId String?        @unique
+  songGenerationId      String?              @unique
+  songGeneration        SongGeneration?      @relation("SongOutput", fields: [songGenerationId], references: [id], onDelete: SetNull)
+  imageGenerationId     String?              @unique
+  imageGeneration       ImageGeneration?     @relation(fields: [imageGenerationId], references: [id], onDelete: SetNull)
+  videoClipGenerationId String?              @unique
   videoClipGeneration   VideoClipGeneration? @relation("ClipOutput", fields: [videoClipGenerationId], references: [id], onDelete: SetNull)
 
   usedAsAudioIn   MusicVideo[]          @relation("VideoAudio")
@@ -568,33 +642,36 @@ model MediaAsset {
 
 // One AI text-to-video or image-to-video job, shaped like SongGeneration
 model VideoClipGeneration {
-  id             String @id @default(cuid())
+  id             String  @id @default(cuid())
   orgId          String
   platformUserId String?
 
-  prompt           String  @db.Text
-  referenceAssetId String?               // set = image-to-video from a user photo or AI still
+  prompt           String      @db.Text
+  referenceAssetId String? // set = image-to-video from a user photo or AI still
   referenceAsset   MediaAsset? @relation("ClipReference", fields: [referenceAssetId], references: [id], onDelete: SetNull)
-  aspectRatio      String  @default("16:9")
+  aspectRatio      String      @default("16:9")
   durationSeconds  Int
   seed             Int?
 
-  provider      String
-  providerJobId String?
-  billingCostUgx Int?
-  resolution     String @default("480p")
-  costMicroUsd   Int?
-  costUgx        Int?
-  priceUgx       Int?
-  priceUsdCents  Int?
-  pricingRail    String?
+  provider         String
+  providerJobId    String?
+  billingCostUgx   Int?
+  resolution       String          @default("480p")
+  costMicroUsd     Int?
+  costUgx          Int?
+  priceUgx         Int?
+  priceKes         Int?
+  reservedAmount   Int?
+  reservedCurrency WalletCurrency?
+  priceUsdCents    Int?
+  pricingRail      String?
 
-  outputAsset  MediaAsset? @relation("ClipOutput")
-  usageRecord  UsageRecord?
+  outputAsset MediaAsset?  @relation("ClipOutput")
+  usageRecord UsageRecord?
 
-  status       GenerationStatus @default(PENDING)
-  errorMessage String?
-  sourceApp      String @default("studio")
+  status         GenerationStatus @default(PENDING)
+  errorMessage   String?
+  sourceApp      String           @default("studio")
   sourceEntityId String?
 
   createdAt DateTime @default(now())
@@ -609,17 +686,17 @@ model VideoClipGeneration {
 }
 
 model MusicVideo {
-  id             String @id @default(cuid())
+  id             String  @id @default(cuid())
   orgId          String
   platformUserId String?
 
   title        String
   audioAssetId String
-  audioAsset   MediaAsset @relation("VideoAudio", fields: [audioAssetId], references: [id])
-  lyrics       String?    @db.Text   // for captions and scene splitting
-  visualStyle  String?    @db.Text
+  audioAsset   MediaAsset    @relation("VideoAudio", fields: [audioAssetId], references: [id])
+  lyrics       String?       @db.Text // for captions and scene splitting
+  visualStyle  String?       @db.Text
   characters   Json?
-  aspectRatio  String     @default("16:9")
+  aspectRatio  String        @default("16:9")
   status       ProjectStatus @default(DRAFT)
 
   scenes  MusicVideoScene[]
@@ -634,7 +711,7 @@ model MusicVideo {
 }
 
 model MusicVideoScene {
-  id           String @id @default(cuid())
+  id           String     @id @default(cuid())
   musicVideoId String
   musicVideo   MusicVideo @relation(fields: [musicVideoId], references: [id], onDelete: Cascade)
 
@@ -642,30 +719,30 @@ model MusicVideoScene {
   startMs  Int
   endMs    Int
 
-  section      SongStructureSection?   // enum already exists, currently unused
-  lyricsText   String? @db.Text
-  visualPrompt String? @db.Text
+  section      SongStructureSection? // enum already exists, currently unused
+  lyricsText   String?               @db.Text
+  visualPrompt String?               @db.Text
 
-  source SceneSource
-  assetId String?
-  asset   MediaAsset? @relation("SceneVisual", fields: [assetId], references: [id], onDelete: SetNull)
+  source           SceneSource
+  assetId          String?
+  asset            MediaAsset?          @relation("SceneVisual", fields: [assetId], references: [id], onDelete: SetNull)
   clipGenerationId String?
   clipGeneration   VideoClipGeneration? @relation(fields: [clipGenerationId], references: [id], onDelete: SetNull)
 
-  motion     String?   // stills: "zoom_in" | "pan_left" ...
+  motion     String? // stills: "zoom_in" | "pan_left" ...
   transition String?
-  status     GenerationStatus @default(COMPLETED)  // PENDING while an AI visual is generating
+  status     GenerationStatus @default(COMPLETED) // PENDING while an AI visual is generating
 
   @@unique([musicVideoId, position])
   @@map("music_video_scenes")
 }
 
 model VideoRender {
-  id           String @id @default(cuid())
+  id           String     @id @default(cuid())
   musicVideoId String
   musicVideo   MusicVideo @relation(fields: [musicVideoId], references: [id], onDelete: Cascade)
 
-  timeline        Json    // frozen scene list at render time, so re-renders are reproducible
+  timeline        Json // frozen scene list at render time, so re-renders are reproducible
   resolution      String  @default("1080p")
   r2ObjectKey     String?
   durationSeconds Float?
@@ -673,8 +750,8 @@ model VideoRender {
 
   status       GenerationStatus @default(PENDING)
   errorMessage String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
   @@index([musicVideoId])
   @@map("video_renders")

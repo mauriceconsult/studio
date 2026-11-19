@@ -6,6 +6,7 @@ import {
 } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { uploadObject } from "@/lib/r2";
+import { refundWalletAmount } from "@/lib/billing/wallet";
 
 const VIDEO_CONTENT_TYPES = {
   "video/mp4": "mp4",
@@ -58,6 +59,9 @@ export async function completeVideoClipGeneration({
       status: true,
       costMicroUsd: true,
       priceUgx: true,
+      priceKes: true,
+      reservedAmount: true,
+      reservedCurrency: true,
       billingCostUgx: true,
       pricingRail: true,
     },
@@ -117,6 +121,14 @@ export async function completeVideoClipGeneration({
       });
 
       const now = new Date();
+      const chargedAmount =
+        generation.reservedAmount ??
+        (generation.pricingRail === "momo" || generation.pricingRail === "mpesa"
+          ? generation.priceUgx
+          : generation.pricingRail === null
+            ? generation.billingCostUgx
+            : null);
+      const currency = generation.reservedCurrency ?? (chargedAmount !== null ? "UGX" : null);
       await tx.usageRecord.create({
         data: {
           orgId: generation.orgId,
@@ -125,12 +137,10 @@ export async function completeVideoClipGeneration({
           videoClipGenerationId: generation.id,
           videoSecondsUsed: Math.round(durationSeconds),
           costMicroUsd: generation.costMicroUsd,
-          chargedUgx:
-            generation.pricingRail === "momo" || generation.pricingRail === "mpesa"
-              ? generation.priceUgx
-              : generation.pricingRail === null
-                ? generation.billingCostUgx
-                : null,
+          chargedAmount,
+          currency,
+          chargedUgx: currency === "UGX" ? chargedAmount : null,
+          chargedKes: currency === "KES" ? chargedAmount : null,
         },
       });
 
@@ -180,19 +190,42 @@ export async function failVideoClipGeneration(
         orgId: true,
         billingCostUgx: true,
         priceUgx: true,
+        reservedAmount: true,
+        reservedCurrency: true,
         pricingRail: true,
       },
     });
     if (!generation) {
       throw new Error(`Video clip generation ${generationId} was not found`);
     }
+    if (
+      generation.reservedAmount !== null &&
+      generation.reservedCurrency !== null
+    ) {
+      await refundWalletAmount(
+        tx,
+        generation.orgId,
+        generation.reservedCurrency,
+        generation.reservedAmount,
+      );
+      await tx.walletTransaction.create({
+        data: {
+          orgId: generation.orgId,
+          currency: generation.reservedCurrency,
+          amount: generation.reservedAmount,
+          kind: "generation_refund",
+          idempotencyKey: `clip:${generationId}:refund`,
+        },
+      });
+    }
+
     const refundUgx =
       generation.pricingRail === "momo" || generation.pricingRail === "mpesa"
         ? generation.priceUgx
         : generation.pricingRail === null
           ? generation.billingCostUgx
           : null;
-    if (refundUgx !== null) {
+    if (refundUgx !== null && generation.reservedAmount === null) {
       const refunded =
         generation.pricingRail === "mpesa"
           ? await tx.mpesaCredits.updateMany({

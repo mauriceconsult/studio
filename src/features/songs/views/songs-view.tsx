@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { selectedWalletCurrency } from "@/lib/pricing/wallet-currency-client";
 
 type Song = {
   id: string;
@@ -110,6 +111,7 @@ export function SongsView({
             language,
             tempoBpm: tempo ? Number(tempo) : undefined,
             durationSeconds: Number(duration),
+            currency: selectedWalletCurrency(),
             sourceApp: "studio",
           }),
         }),

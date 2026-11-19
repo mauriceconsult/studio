@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { queryMpesaStkPush } from "@/lib/payments/mpesa";
 import {
   finalizeMpesaPayment,
-  recordMpesaFailure,
+  reconcileMpesaPayment,
 } from "@/lib/payments/handlers/mpesa";
 
 interface MpesaCallbackItem {
@@ -60,17 +60,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: false }, { status: 400 });
     }
 
-    if (callback.ResultCode !== 0) {
-      await recordMpesaFailure(
-        checkoutRequestId,
-        callback.ResultCode,
-        callback.ResultDesc,
-      );
-      return NextResponse.json({ received: true });
-    }
-
     const verified = await queryMpesaStkPush(checkoutRequestId);
-    await finalizeMpesaPayment(checkoutRequestId, verified);
+    if (verified.ResultCode === 0) {
+      await finalizeMpesaPayment(checkoutRequestId, verified);
+    } else if (verified.ResultCode !== undefined) {
+      await reconcileMpesaPayment(checkoutRequestId, verified);
+    }
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error("[MPESA_WEBHOOK]", error);

@@ -67,6 +67,10 @@ export async function GET(
         ? null
         : {
             priceUgx: clip.priceUgx,
+            priceKes: clip.priceKes ?? 0,
+            currency:
+              clip.reservedCurrency ??
+              (clip.pricingRail === "mpesa" ? "KES" : "UGX"),
             priceUsd: clip.priceUsdCents / 100,
             rail: clip.pricingRail,
             resolution: clip.resolution,

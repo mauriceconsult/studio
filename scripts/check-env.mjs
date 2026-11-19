@@ -42,6 +42,15 @@ export const REQUIRED = [
 ];
 
 const SECRETS = ["SONG_WEBHOOK_SECRET", "CLIP_WEBHOOK_SECRET"];
+const CONDITIONAL_DARAJA = [
+  "DARAJA_CONSUMER_KEY",
+  "DARAJA_CONSUMER_SECRET",
+  "DARAJA_SHORTCODE",
+  "DARAJA_PASSKEY",
+  "DARAJA_CALLBACK_URL",
+  "DARAJA_CALLBACK_TOKEN",
+  "DARAJA_ENVIRONMENT",
+];
 const URLS = [
   "APP_URL",
   "R2_ENDPOINT_URL",
@@ -54,6 +63,7 @@ const URLS = [
   "NEXT_PUBLIC_INSTASKUL_URL",
   "NEXT_PUBLIC_MAXNOVATE_URL",
   "NEXT_PUBLIC_VENDLY_URL",
+  "DARAJA_CALLBACK_URL",
 ];
 
 export function validateEnv(vars) {
@@ -70,9 +80,28 @@ export function validateEnv(vars) {
   for (const name of new Set([...REQUIRED, ...URLS])) {
     const value = vars[name];
     if (value === undefined || value.trim() === "") continue;
+    if (value.endsWith("\n") || value.endsWith("\r")) {
+      issue(name, "has a trailing newline");
+      continue;
+    }
     if (value !== value.trim()) {
       issue(name, "has leading or trailing whitespace");
       continue;
+    }
+
+    for (const name of ["KES_PER_USD", "WALLET_RECONCILE_SECRET", "CRON_SECRET"]) {
+      const value = vars[name];
+      if (value === undefined || value === "") continue;
+      if (value.endsWith("\n") || value.endsWith("\r")) {
+        issue(name, "has a trailing newline");
+      } else if (value !== value.trim()) {
+        issue(name, "has leading or trailing whitespace");
+      } else if (
+        ["WALLET_RECONCILE_SECRET", "CRON_SECRET"].includes(name) &&
+        value.length < 32
+      ) {
+        issue(name, "length must be 32 or more");
+      }
     }
 
     if (SECRETS.includes(name)) {
@@ -114,6 +143,67 @@ export function validateEnv(vars) {
       url.hostname.startsWith("127.")
     ) {
       issue(name, "points at localhost");
+    }
+  }
+
+  const mpesaEnabled = vars.MPESA_ENABLED === "true";
+  if (
+    vars.MPESA_ENABLED !== undefined &&
+    !["true", "false"].includes(vars.MPESA_ENABLED)
+  ) {
+    issue("MPESA_ENABLED", "must be true or false");
+  }
+  for (const name of CONDITIONAL_DARAJA) {
+    const value = vars[name];
+    if (value === undefined || value.trim() === "") {
+      if (mpesaEnabled) {
+        issue(name, value === undefined ? "missing while MPESA_ENABLED=true" : "empty");
+      }
+      continue;
+    }
+    if (value.endsWith("\n") || value.endsWith("\r")) {
+      issue(name, "has a trailing newline");
+      continue;
+    }
+    if (value !== value.trim()) {
+      issue(name, "has leading or trailing whitespace");
+      continue;
+    }
+    if (["DARAJA_CONSUMER_KEY", "DARAJA_CONSUMER_SECRET"].includes(name) && value.length < 8) {
+      issue(name, "length must be 8 or more");
+    }
+    if (name === "DARAJA_SHORTCODE" && !/^\d{5,6}$/.test(value)) {
+      issue(name, "must be a 5 or 6 digit shortcode");
+    }
+    if (name === "DARAJA_PASSKEY" && value.length < 20) {
+      issue(name, "length must be 20 or more");
+    }
+    if (name === "DARAJA_CALLBACK_TOKEN" && value.length < 32) {
+      issue(name, "length must be 32 or more");
+    }
+    if (name === "DARAJA_ENVIRONMENT" && !["sandbox", "production"].includes(value)) {
+      issue(name, "must be sandbox or production");
+    }
+  }
+
+  if (mpesaEnabled || vars.KES_PER_USD !== undefined) {
+    const rate = vars.KES_PER_USD;
+    if (rate === undefined || !Number.isFinite(Number(rate)) || Number(rate) <= 0) {
+      issue("KES_PER_USD", "must be a positive number");
+    }
+  }
+  if (mpesaEnabled) {
+    const callbackUrl = vars.DARAJA_CALLBACK_URL;
+    const token = vars.DARAJA_CALLBACK_TOKEN;
+    if (callbackUrl && token) {
+      try {
+        const url = new URL(callbackUrl);
+        if (!url.pathname.endsWith(`/api/callbacks/${token}`)) {
+          issue("DARAJA_CALLBACK_URL", "must end with /api/callbacks/<DARAJA_CALLBACK_TOKEN>");
+        }
+      } catch {
+        // The general URL check reports malformed values.
+      }
     }
   }
 

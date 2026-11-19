@@ -14,6 +14,10 @@ import {
   type MeterEvent,
 } from "@/lib/billing/market";
 import { MoMoWebhookPayload } from "../momo";
+import {
+  failWalletTopUp,
+  settleWalletTopUp,
+} from "./wallet-topups";
 
 
 const PLAN_DURATION_DAYS = 30;
@@ -32,6 +36,21 @@ export async function handleStudio(payload: MoMoWebhookPayload): Promise<void> {
     status: "SUCCESSFUL" | "FAILED" | "CANCELLED";
     reason?: string;
   };
+
+  const walletTopUp = await prisma.walletTopUp.findFirst({
+    where: { referenceId, provider: "MTN", status: "pending" },
+    select: { id: true },
+  });
+  if (walletTopUp) {
+    if (status === "SUCCESSFUL") {
+      await settleWalletTopUp(walletTopUp.id);
+    } else if (status === "CANCELLED") {
+      await failWalletTopUp(walletTopUp.id, "cancelled", undefined, payload.reason);
+    } else if (status === "FAILED") {
+      await failWalletTopUp(walletTopUp.id, "failed", undefined, payload.reason);
+    }
+    return;
+  }
 
   if (status !== "SUCCESSFUL") {
     // Mark top-up as failed if applicable

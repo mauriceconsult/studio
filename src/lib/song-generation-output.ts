@@ -6,6 +6,7 @@ import {
 } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { uploadAudio } from "@/lib/r2";
+import { refundWalletAmount } from "@/lib/billing/wallet";
 
 const OUTPUT_CONTENT_TYPES: Record<OutputFormat, string> = {
   [OutputFormat.MP3_44100]: "audio/mpeg",
@@ -50,6 +51,9 @@ export async function completeSongGeneration({
       outputFormat: true,
       costMicroUsd: true,
       priceUgx: true,
+      priceKes: true,
+      reservedAmount: true,
+      reservedCurrency: true,
       pricingRail: true,
     },
   });
@@ -108,6 +112,12 @@ export async function completeSongGeneration({
       });
 
       const now = new Date();
+      const chargedAmount =
+        generation.reservedAmount ??
+        (generation.pricingRail === "momo" || generation.pricingRail === "mpesa"
+          ? generation.priceUgx
+          : null);
+      const currency = generation.reservedCurrency ?? (chargedAmount !== null ? "UGX" : null);
       await transaction.usageRecord.upsert({
         where: { songGenerationId: generation.id },
         create: {
@@ -117,18 +127,18 @@ export async function completeSongGeneration({
           songGenerationId: generation.id,
           audioSecondsUsed: Math.ceil(durationSeconds),
           costMicroUsd: generation.costMicroUsd,
-          chargedUgx:
-            generation.pricingRail === "momo" || generation.pricingRail === "mpesa"
-              ? generation.priceUgx
-              : null,
+          chargedAmount,
+          currency,
+          chargedUgx: currency === "UGX" ? chargedAmount : null,
+          chargedKes: currency === "KES" ? chargedAmount : null,
         },
         update: {
           audioSecondsUsed: Math.ceil(durationSeconds),
           costMicroUsd: generation.costMicroUsd,
-          chargedUgx:
-            generation.pricingRail === "momo" || generation.pricingRail === "mpesa"
-              ? generation.priceUgx
-              : null,
+          chargedAmount,
+          currency,
+          chargedUgx: currency === "UGX" ? chargedAmount : null,
+          chargedKes: currency === "KES" ? chargedAmount : null,
         },
       });
 
@@ -160,12 +170,37 @@ export async function failSongGeneration(
 
     const generation = await tx.songGeneration.findUnique({
       where: { id: generationId },
-      select: { orgId: true, priceUgx: true, pricingRail: true },
+      select: {
+        orgId: true,
+        priceUgx: true,
+        reservedAmount: true,
+        reservedCurrency: true,
+        pricingRail: true,
+      },
     });
     if (!generation) {
       throw new Error(`Song generation ${generationId} was not found`);
     }
-    if (generation.pricingRail === "momo" && generation.priceUgx !== null) {
+    if (
+      generation.reservedAmount !== null &&
+      generation.reservedCurrency !== null
+    ) {
+      await refundWalletAmount(
+        tx,
+        generation.orgId,
+        generation.reservedCurrency,
+        generation.reservedAmount,
+      );
+      await tx.walletTransaction.create({
+        data: {
+          orgId: generation.orgId,
+          currency: generation.reservedCurrency,
+          amount: generation.reservedAmount,
+          kind: "generation_refund",
+          idempotencyKey: `song:${generationId}:refund`,
+        },
+      });
+    } else if (generation.pricingRail === "momo" && generation.priceUgx !== null) {
       const refunded = await tx.momoCredits.updateMany({
         where: { orgId: generation.orgId },
         data: { topUpBalanceUgx: { increment: generation.priceUgx } },

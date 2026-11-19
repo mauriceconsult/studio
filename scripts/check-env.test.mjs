@@ -80,3 +80,38 @@ test("rejects whitespace around values", () => {
     [{ name: "FAL_KEY", message: "has leading or trailing whitespace" }],
   );
 });
+
+test("validates Daraja settings only when M-Pesa is enabled", () => {
+  const vars = validEnv();
+  vars.MPESA_ENABLED = "true";
+  vars.KES_PER_USD = "136.5";
+  vars.DARAJA_CONSUMER_KEY = "consumer-key";
+  vars.DARAJA_CONSUMER_SECRET = "consumer-secret";
+  vars.DARAJA_SHORTCODE = "123456";
+  vars.DARAJA_PASSKEY = "p".repeat(20);
+  vars.DARAJA_CALLBACK_TOKEN = "t".repeat(32);
+  vars.DARAJA_CALLBACK_URL = `https://studio.example.test/api/callbacks/${vars.DARAJA_CALLBACK_TOKEN}`;
+  vars.DARAJA_ENVIRONMENT = "sandbox";
+
+  assert.deepEqual(validateEnv(vars), []);
+});
+
+test("rejects invalid Daraja URLs, short secrets, and trailing newlines", () => {
+  const vars = validEnv();
+  vars.MPESA_ENABLED = "true";
+  vars.KES_PER_USD = "0";
+  vars.DARAJA_CONSUMER_KEY = "short";
+  vars.DARAJA_CONSUMER_SECRET = "s".repeat(8);
+  vars.DARAJA_SHORTCODE = "123";
+  vars.DARAJA_PASSKEY = "p".repeat(20);
+  vars.DARAJA_CALLBACK_TOKEN = "t".repeat(32);
+  vars.DARAJA_CALLBACK_URL = `https://studio.example.test/api/callbacks/${vars.DARAJA_CALLBACK_TOKEN}\n`;
+  vars.DARAJA_ENVIRONMENT = "live";
+
+  const issues = validateEnv(vars);
+  assert(issues.some(({ name }) => name === "DARAJA_CONSUMER_KEY"));
+  assert(issues.some(({ name }) => name === "DARAJA_SHORTCODE"));
+  assert(issues.some(({ name }) => name === "DARAJA_CALLBACK_URL"));
+  assert(issues.some(({ name }) => name === "DARAJA_ENVIRONMENT"));
+  assert(issues.some(({ name }) => name === "KES_PER_USD"));
+});

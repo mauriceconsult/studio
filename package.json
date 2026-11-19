@@ -9,6 +9,7 @@
     "postinstall": "prisma generate",
     "worker:music-video": "tsx scripts/music-video-worker.ts",
     "lint": "eslint",
+    "test:unit": "tsx --test src/lib/pricing/quote.test.ts scripts/check-env.test.mjs",
     "sync-api": "tsx scripts/sync-api.ts"
   },
   "engines": {

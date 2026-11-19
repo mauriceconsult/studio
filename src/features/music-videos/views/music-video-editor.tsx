@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { selectedWalletCurrency } from "@/lib/pricing/wallet-currency-client";
 
 type Scene = {
   id: string;
@@ -135,7 +136,11 @@ export function MusicVideoEditor({ id }: { id: string }) {
     await action(
       `image-${scene.id}`,
       `/api/music-videos/${id}/scenes/${scene.id}/image`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currency: selectedWalletCurrency() }),
+      },
     );
   }
 
@@ -153,6 +158,7 @@ export function MusicVideoEditor({ id }: { id: string }) {
         body: JSON.stringify({
           sceneId: scene.id,
           durationSeconds: seconds,
+          currency: selectedWalletCurrency(),
         }),
       },
       "Video clip queued. This page checks its progress automatically.",

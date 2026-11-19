@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTRPC } from "@/trpc/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { selectedWalletCurrency } from "@/lib/pricing/wallet-currency-client";
 
 type Mode = "speech" | "course" | "video" | "text" | "image";
 
@@ -79,6 +80,7 @@ export function TextInputPanel() {
          count: 1,
          width: 1920,
          height: 1080,
+         currency: selectedWalletCurrency(),
        }),
      );
      const price =
@@ -92,6 +94,7 @@ export function TextInputPanel() {
      }
      const image = await createImage.mutateAsync({
        prompt: script.trim(),
+       currency: selectedWalletCurrency(),
      });
      router.push(`/image-generations/${image.id}`);
    }

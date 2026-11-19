@@ -13,6 +13,12 @@ import { quoteClip, toPublicQuote } from "@/lib/pricing/quote";
 import { failVideoClipGeneration } from "@/lib/music-video/output";
 import { assertActiveSubscription } from "@/lib/subscription-guard";
 import { pricingRailForOrg } from "@/lib/pricing/rail";
+import {
+  parseCurrency,
+  railForCurrency,
+  WALLET_CURRENCY_COOKIE,
+} from "@/lib/pricing/currency";
+import { reserveWalletAmount } from "@/lib/billing/wallet";
 
 const schema = z.object({
   sceneId: z.string(),
@@ -20,6 +26,7 @@ const schema = z.object({
   durationSeconds: z.number().int().min(3).max(10).optional(),
   resolution: z.enum(["480p", "580p", "720p"]).optional(),
   referenceAssetId: z.string().optional(), // set = image-to-video from a library image
+  currency: z.enum(["UGX", "KES"]).optional(),
 });
 
 class InsufficientClipCreditsError extends Error {}
@@ -46,9 +53,19 @@ export async function POST(req: NextRequest) {
   const durationSeconds =
     p.data.durationSeconds ??
     clampClipSeconds(scene.endMs - scene.startMs);
-  const pricingRail = await pricingRailForOrg(caller.orgId);
+  const configuredRail = await pricingRailForOrg(caller.orgId);
+  const selectedCurrency =
+    p.data.currency ??
+    parseCurrency(req.cookies.get(WALLET_CURRENCY_COOKIE)?.value) ??
+    null;
+  const currency =
+    selectedCurrency ??
+    (configuredRail === "mpesa" ? "KES" : "UGX");
+  const pricingRail = selectedCurrency
+    ? railForCurrency(currency)
+    : configuredRail;
   const resolution = p.data.resolution ?? env.CLIP_FAL_RESOLUTION;
-  const quote = quoteClip(durationSeconds, resolution, pricingRail);
+  const quote = quoteClip(durationSeconds, resolution, pricingRail, currency);
   const prompt = p.data.prompt ?? scene.visualPrompt;
   if (!prompt)
     return NextResponse.json(
@@ -99,23 +116,21 @@ export async function POST(req: NextRequest) {
       if (claimed.count === 0) return null;
 
       if (pricingRail === "momo") {
-        const debit = await tx.momoCredits.updateMany({
-          where: {
-            orgId: caller.orgId,
-            topUpBalanceUgx: { gte: quote.priceUgx },
-          },
-          data: { topUpBalanceUgx: { decrement: quote.priceUgx } },
-        });
-        if (debit.count === 0) throw new InsufficientClipCreditsError();
+        const reserved = await reserveWalletAmount(
+          tx,
+          caller.orgId,
+          currency,
+          quote.reservedAmount,
+        );
+        if (!reserved) throw new InsufficientClipCreditsError();
       } else if (pricingRail === "mpesa") {
-        const debit = await tx.mpesaCredits.updateMany({
-          where: {
-            orgId: caller.orgId,
-            topUpBalanceUgx: { gte: quote.priceUgx },
-          },
-          data: { topUpBalanceUgx: { decrement: quote.priceUgx } },
-        });
-        if (debit.count === 0) throw new InsufficientClipCreditsError();
+        const reserved = await reserveWalletAmount(
+          tx,
+          caller.orgId,
+          currency,
+          quote.reservedAmount,
+        );
+        if (!reserved) throw new InsufficientClipCreditsError();
       }
 
       const created = await tx.videoClipGeneration.create({
@@ -131,10 +146,30 @@ export async function POST(req: NextRequest) {
           costMicroUsd: quote.costMicroUsd,
           costUgx: quote.costUgx,
           priceUgx: quote.priceUgx,
+          priceKes: quote.priceKes,
+          reservedAmount:
+            pricingRail === "momo" || pricingRail === "mpesa"
+              ? quote.reservedAmount
+              : null,
+          reservedCurrency:
+            pricingRail === "momo" || pricingRail === "mpesa"
+              ? currency
+              : null,
           priceUsdCents: quote.priceUsdCents,
           pricingRail,
         },
       });
+      if (pricingRail === "momo" || pricingRail === "mpesa") {
+        await tx.walletTransaction.create({
+          data: {
+            orgId: caller.orgId,
+            currency,
+            amount: quote.reservedAmount,
+            kind: "generation_reserve",
+            idempotencyKey: `clip:${created.id}:reserve`,
+          },
+        });
+      }
       await tx.musicVideoScene.update({
         where: { id: scene.id },
         data: { clipGenerationId: created.id },
@@ -145,7 +180,7 @@ export async function POST(req: NextRequest) {
     if (error instanceof InsufficientClipCreditsError) {
       return NextResponse.json(
         {
-          error: "Insufficient mobile money top-up balance",
+          error: `Insufficient ${currency} wallet balance`,
           quote: toPublicQuote(quote),
         },
         { status: 402 },

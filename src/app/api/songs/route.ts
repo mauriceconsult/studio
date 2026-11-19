@@ -7,7 +7,12 @@ import { getSignedAudioUrl } from "@/lib/r2";
 import { assertActiveSubscription } from "@/lib/subscription-guard";
 import { quoteSong, toPublicQuote } from "@/lib/pricing/quote";
 import { pricingRailForOrg } from "@/lib/pricing/rail";
-import { ugxToKes } from "@/lib/billing/market";
+import {
+  parseCurrency,
+  railForCurrency,
+  WALLET_CURRENCY_COOKIE,
+} from "@/lib/pricing/currency";
+import { reserveWalletAmount } from "@/lib/billing/wallet";
 import { failSongGeneration } from "@/lib/song-generation-output";
 import {
   buildStylePrompt,
@@ -61,12 +66,10 @@ export async function GET() {
             ? null
             : {
                 priceUgx: song.priceUgx,
-                priceKes:
-                  song.pricingRail === "mpesa"
-                    ? ugxToKes(song.priceUgx)
-                    : 0,
+                priceKes: song.priceKes ?? 0,
                 priceUsd: song.priceUsdCents / 100,
                 rail: song.pricingRail,
+                currency: song.reservedCurrency ?? (song.pricingRail === "mpesa" ? "KES" : "UGX"),
               },
       })),
     ),
@@ -137,25 +140,29 @@ export async function POST(request: NextRequest) {
   }
 
   const vocalStyle = voice ? `${voice.description ?? voice.name} vocals` : null;
-  const pricingRail = await pricingRailForOrg(orgId);
-  const quote = quoteSong(input.durationSeconds, pricingRail);
+  const configuredRail = await pricingRailForOrg(orgId);
+  const selectedCurrency =
+    input.currency ??
+    parseCurrency(request.cookies.get(WALLET_CURRENCY_COOKIE)?.value) ??
+    null;
+  const currency =
+    selectedCurrency ??
+    (configuredRail === "mpesa" ? "KES" : "UGX");
+  const pricingRail = selectedCurrency
+    ? railForCurrency(currency)
+    : configuredRail;
+  const quote = quoteSong(input.durationSeconds, pricingRail, false, currency);
   let song;
   try {
     song = await prisma.$transaction(async (tx) => {
       if (pricingRail === "momo") {
-        const debit = await tx.momoCredits.updateMany({
-          where: { orgId, topUpBalanceUgx: { gte: quote.priceUgx } },
-          data: { topUpBalanceUgx: { decrement: quote.priceUgx } },
-        });
-        if (debit.count === 0) throw new InsufficientSongCreditsError();
+        const reserved = await reserveWalletAmount(tx, orgId, currency, quote.reservedAmount);
+        if (!reserved) throw new InsufficientSongCreditsError();
       } else if (pricingRail === "mpesa") {
-        const debit = await tx.mpesaCredits.updateMany({
-          where: { orgId, topUpBalanceUgx: { gte: quote.priceUgx } },
-          data: { topUpBalanceUgx: { decrement: quote.priceUgx } },
-        });
-        if (debit.count === 0) throw new InsufficientSongCreditsError();
+        const reserved = await reserveWalletAmount(tx, orgId, currency, quote.reservedAmount);
+        if (!reserved) throw new InsufficientSongCreditsError();
       }
-      return tx.songGeneration.create({
+      const created = await tx.songGeneration.create({
         data: {
           orgId,
           platformUserId: userId,
@@ -175,16 +182,35 @@ export async function POST(request: NextRequest) {
           costMicroUsd: quote.costMicroUsd,
           costUgx: quote.costUgx,
           priceUgx: quote.priceUgx,
+          priceKes: quote.priceKes,
+          reservedAmount:
+            pricingRail === "momo" || pricingRail === "mpesa"
+              ? quote.reservedAmount
+              : null,
+          reservedCurrency:
+            pricingRail === "momo" || pricingRail === "mpesa" ? currency : null,
           priceUsdCents: quote.priceUsdCents,
           pricingRail,
         },
         select: { id: true },
       });
+      if (pricingRail === "momo" || pricingRail === "mpesa") {
+        await tx.walletTransaction.create({
+          data: {
+            orgId,
+            currency,
+            amount: quote.reservedAmount,
+            kind: "generation_reserve",
+            idempotencyKey: `song:${created.id}:reserve`,
+          },
+        });
+      }
+      return created;
     });
   } catch (error) {
     if (error instanceof InsufficientSongCreditsError) {
       return NextResponse.json(
-        { error: "Insufficient mobile money top-up balance", quote: toPublicQuote(quote) },
+        {         error: `Insufficient ${currency} wallet balance`, quote: toPublicQuote(quote) },
         { status: 402 },
       );
     }

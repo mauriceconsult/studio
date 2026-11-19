@@ -10,8 +10,16 @@ import { TRPCError } from "@trpc/server";
 import { prisma } from "@/lib/db";
 import { assertActiveSubscription } from "@/lib/subscription-guard";
 import { createTRPCRouter, orgProcedure } from "../init";
-import { quoteImage } from "@/lib/pricing/quote";
+import { quoteImage, toPublicQuote } from "@/lib/pricing/quote";
 import { pricingRailForOrg } from "@/lib/pricing/rail";
+import {
+  currencyForRail,
+  railForCurrency,
+} from "@/lib/pricing/currency";
+import {
+  refundWalletAmount,
+  reserveWalletAmount,
+} from "@/lib/billing/wallet";
 
 const ALLOWED_STYLES = [
   "photojournalistic",
@@ -31,6 +39,7 @@ const createImageSchema = z.object({
   sourceApp:      z.string().default("studio"),
   sourceEntityId: z.string().optional(),
   platformUserId: z.string().optional(),
+  currency: z.enum(["UGX", "KES"]).optional(),
 });
 
 // Shared omit — never expose orgId to the client
@@ -38,6 +47,8 @@ const CLIENT_OMIT = {
   orgId: true,
   costMicroUsd: true,
   costUgx: true,
+  reservedAmount: true,
+  reservedCurrency: true,
 } as const;
 
 export const imageGenerationsRouter = createTRPCRouter({
@@ -93,7 +104,9 @@ export const imageGenerationsRouter = createTRPCRouter({
     .mutation(async ({ input, ctx }) => {
       // Single guard covering both Polar and MoMo users
       await assertActiveSubscription(ctx.orgId);
-      const pricingRail = await pricingRailForOrg(ctx.orgId);
+      const currentRail = await pricingRailForOrg(ctx.orgId);
+      const currency = input.currency ?? currencyForRail(currentRail);
+      const pricingRail = input.currency ? railForCurrency(currency) : currentRail;
       const defaultDimensions =
         input.aspectRatio === "9:16"
           ? { width: 1080, height: 1920 }
@@ -105,26 +118,64 @@ export const imageGenerationsRouter = createTRPCRouter({
         pricingRail,
         input.width ?? defaultDimensions.width,
         input.height ?? defaultDimensions.height,
+        currency,
       );
 
-      const record = await prisma.imageGeneration.create({
-        data: {
-          orgId:          ctx.orgId,
-          platformUserId: input.platformUserId ?? null,
-          prompt:         input.prompt,
-          style:          input.style,
-          width:          input.width ?? defaultDimensions.width,
-          height:         input.height ?? defaultDimensions.height,
-          status:         "PENDING",
-          costMicroUsd:   quote.costMicroUsd,
-          costUgx:        quote.costUgx,
-          priceUgx:       quote.priceUgx,
-          priceUsdCents:  quote.priceUsdCents,
-          pricingRail,
-          sourceApp:      input.sourceApp,
-          sourceEntityId: input.sourceEntityId ?? null,
-        },
-        select: { id: true },
+      const record = await prisma.$transaction(async (tx) => {
+        if (pricingRail === "momo" || pricingRail === "mpesa") {
+          const reserved = await reserveWalletAmount(
+            tx,
+            ctx.orgId,
+            currency,
+            quote.reservedAmount,
+          );
+          if (!reserved) {
+            throw new TRPCError({
+              code: "PAYMENT_REQUIRED",
+              message: `Insufficient ${currency} wallet balance`,
+            });
+          }
+        }
+        const created = await tx.imageGeneration.create({
+          data: {
+            orgId: ctx.orgId,
+            platformUserId: input.platformUserId ?? null,
+            prompt: input.prompt,
+            style: input.style,
+            width: input.width ?? defaultDimensions.width,
+            height: input.height ?? defaultDimensions.height,
+            status: "PENDING",
+            costMicroUsd: quote.costMicroUsd,
+            costUgx: quote.costUgx,
+            priceUgx: quote.priceUgx,
+            priceKes: quote.priceKes,
+            reservedAmount:
+              pricingRail === "momo" || pricingRail === "mpesa"
+                ? quote.reservedAmount
+                : null,
+            reservedCurrency:
+              pricingRail === "momo" || pricingRail === "mpesa"
+                ? currency
+                : null,
+            priceUsdCents: quote.priceUsdCents,
+            pricingRail,
+            sourceApp: input.sourceApp,
+            sourceEntityId: input.sourceEntityId ?? null,
+          },
+          select: { id: true },
+        });
+        if (pricingRail === "momo" || pricingRail === "mpesa") {
+          await tx.walletTransaction.create({
+            data: {
+              orgId: ctx.orgId,
+              currency,
+              amount: quote.reservedAmount,
+              kind: "generation_reserve",
+              idempotencyKey: `image:${created.id}:reserve`,
+            },
+          });
+        }
+        return created;
       });
 
       Sentry.logger.info("Image generation started", {
@@ -158,6 +209,16 @@ export const imageGenerationsRouter = createTRPCRouter({
             imageGenerationId: record.id,
             imagesUsed:        1,
             costMicroUsd:      quote.costMicroUsd,
+            currency:
+              pricingRail === "momo" || pricingRail === "mpesa"
+                ? currency
+                : null,
+            chargedAmount:
+              pricingRail === "momo" || pricingRail === "mpesa"
+                ? quote.reservedAmount
+                : null,
+            chargedUgx: currency === "UGX" ? quote.reservedAmount : null,
+            chargedKes: currency === "KES" ? quote.reservedAmount : null,
             month:             new Date().getMonth() + 1,
             year:              new Date().getFullYear(),
           },
@@ -168,15 +229,35 @@ export const imageGenerationsRouter = createTRPCRouter({
         });
 
       } catch (err) {
-        await prisma.imageGeneration
-          .update({
+        await prisma.$transaction(async (tx) => {
+          await tx.imageGeneration.update({
             where: { id: record.id },
-            data:  {
-              status:       "FAILED",
+            data: {
+              status: "FAILED",
               errorMessage: err instanceof Error ? err.message : "Unknown error",
             },
-          })
-          .catch(() => {});
+          });
+          if (
+            (pricingRail === "momo" || pricingRail === "mpesa") &&
+            quote.reservedAmount > 0
+          ) {
+            await refundWalletAmount(
+              tx,
+              ctx.orgId,
+              currency,
+              quote.reservedAmount,
+            );
+            await tx.walletTransaction.create({
+              data: {
+                orgId: ctx.orgId,
+                currency,
+                amount: quote.reservedAmount,
+                kind: "generation_refund",
+                idempotencyKey: `image:${record.id}:refund`,
+              },
+            });
+          }
+        });
 
         Sentry.logger.error("Image generation failed", {
           orgId: ctx.orgId, recordId: record.id,
@@ -199,7 +280,7 @@ export const imageGenerationsRouter = createTRPCRouter({
         })
         .catch(() => {});
 
-      return { id: record.id, quote };
+      return { id: record.id, quote: toPublicQuote(quote) };
     }),
 
   delete: orgProcedure

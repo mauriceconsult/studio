@@ -37,6 +37,7 @@ import {
   normalizeKenyanPhone,
   queryMpesaStkPush,
 } from "@/lib/payments/mpesa";
+import { lastFourPhoneDigits } from "@/lib/payments/phone";
 import {
   reconcileMpesaPayment,
 } from "@/lib/payments/handlers/mpesa";
@@ -83,6 +84,12 @@ async function assertPaymentProvider(
   orgId: string,
   expected: PaymentProvider,
 ): Promise<void> {
+  if (expected === "mpesa" && !env.MPESA_ENABLED) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "M-Pesa payments are not enabled for this deployment.",
+    });
+  }
   const selected = await getOrgPaymentProvider(orgId);
   if (selected !== expected) {
     throw new TRPCError({
@@ -525,7 +532,7 @@ export const billingRouter = createTRPCRouter({
         const topUp = await prisma.momoTopUp.create({
           data: {
             orgId: ctx.orgId,
-            phone: input.phone,
+            phoneLast4: lastFourPhoneDigits(input.phone),
             amountUgx: totalUgx,
             meter: input.meter,
             quantity: input.quantity,
@@ -585,7 +592,7 @@ export const billingRouter = createTRPCRouter({
         const payment = await prisma.mpesaPayment.create({
           data: {
             orgId: ctx.orgId,
-            phone,
+            phoneLast4: lastFourPhoneDigits(phone),
             purpose: "plan",
             plan: input.plan,
             amountKes,
@@ -666,7 +673,7 @@ export const billingRouter = createTRPCRouter({
         const payment = await prisma.mpesaPayment.create({
           data: {
             orgId: ctx.orgId,
-            phone,
+            phoneLast4: lastFourPhoneDigits(phone),
             purpose: "topup",
             meter: input.meter,
             quantity: input.quantity,

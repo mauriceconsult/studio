@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { selectedWalletCurrency } from "@/lib/pricing/wallet-currency-client";
 import { useTRPC } from "@/trpc/client";
 
 const IMAGE_STYLES = [
@@ -65,6 +66,7 @@ export function ImageGenerationPromptPanel({
         count: 1,
         width: size.width,
         height: size.height,
+        currency: selectedWalletCurrency(),
       }),
     );
     const price =
@@ -82,6 +84,7 @@ export function ImageGenerationPromptPanel({
       width:  size.width,
       height: size.height,
       sourceEntityId: generation.sourceEntityId ?? undefined,
+      currency: selectedWalletCurrency(),
     });
   }
 

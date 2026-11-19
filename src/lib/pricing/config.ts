@@ -4,12 +4,14 @@ export type Resolution = "480p" | "580p" | "720p";
 
 export const PRICING = {
   usdToUgx: env.PRICING_USD_UGX,
+  kesPerUsd: env.KES_PER_USD,
   paymentFee: {
     momo: env.PRICING_MOMO_PAYMENT_FEE,
     mpesa: env.PRICING_MOMO_PAYMENT_FEE,
     polar: env.PRICING_POLAR_PAYMENT_FEE,
   },
   roundUpToUgx: 100,
+  roundUpToKes: 10,
   providerCostUsd: {
     songPerSecond: env.PRICING_SONG_COST_PER_SECOND_USD,
     imagePerMegapixel: env.PRICING_IMAGE_COST_PER_MEGAPIXEL_USD,

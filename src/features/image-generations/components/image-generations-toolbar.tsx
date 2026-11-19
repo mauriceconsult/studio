@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTRPC } from "@/trpc/client";
 import { useRouter } from "next/navigation";
+import { selectedWalletCurrency } from "@/lib/pricing/wallet-currency-client";
 
 const IMAGE_STYLES = [
   { value: "photojournalistic", label: "Photojournalistic" },
@@ -43,6 +44,7 @@ export function ImageGenerationsToolbar() {
         count: 1,
         width: size.width,
         height: size.height,
+        currency: selectedWalletCurrency(),
       }),
     );
     const price =
@@ -59,6 +61,7 @@ export function ImageGenerationsToolbar() {
       style,
       width:  size.width,
       height: size.height,
+      currency: selectedWalletCurrency(),
     });
   }
 

@@ -10,6 +10,12 @@ import { quoteImage } from "@/lib/pricing/quote";
 import { pricingRailForOrg } from "@/lib/pricing/rail";
 import { generateStill } from "@/lib/stills/provider";
 import { assertActiveSubscription } from "@/lib/subscription-guard";
+import {
+  parseCurrency,
+  railForCurrency,
+  WALLET_CURRENCY_COOKIE,
+} from "@/lib/pricing/currency";
+import { refundWalletAmount, reserveWalletAmount } from "@/lib/billing/wallet";
 
 export const maxDuration = 60;
 
@@ -21,6 +27,7 @@ const SCENE_SIZES = {
 const MOTIONS = ["zoom_in", "pan_left", "zoom_out", "pan_right"] as const;
 const promptSchema = z.object({
   prompt: z.string().trim().min(1).max(1000).optional(),
+  currency: z.enum(["UGX", "KES"]).optional(),
 });
 
 class InsufficientCreditsError extends Error {}
@@ -90,11 +97,21 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     );
   }
 
-  const rail = await pricingRailForOrg(caller.orgId);
+  const configuredRail = await pricingRailForOrg(caller.orgId);
+  const selectedCurrency =
+    parsed.data.currency ??
+    parseCurrency(request.cookies.get(WALLET_CURRENCY_COOKIE)?.value) ??
+    null;
+  const currency =
+    selectedCurrency ??
+    (configuredRail === "mpesa" ? "KES" : "UGX");
+  const rail = selectedCurrency
+    ? railForCurrency(currency)
+    : configuredRail;
   const size =
     SCENE_SIZES[scene.musicVideo.aspectRatio as keyof typeof SCENE_SIZES] ??
     SCENE_SIZES["16:9"];
-  const quote = quoteImage(1, rail, size.width, size.height);
+  const quote = quoteImage(1, rail, size.width, size.height, currency);
   const priorStatus = scene.status;
   let generationId: string;
   try {
@@ -106,26 +123,24 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       if (claimed.count === 0) return null;
 
       if (rail === "momo") {
-        const reserved = await tx.momoCredits.updateMany({
-          where: {
-            orgId: caller.orgId,
-            topUpBalanceUgx: { gte: quote.priceUgx },
-          },
-          data: { topUpBalanceUgx: { decrement: quote.priceUgx } },
-        });
-        if (reserved.count === 0) throw new InsufficientCreditsError();
+        const reserved = await reserveWalletAmount(
+          tx,
+          caller.orgId,
+          currency,
+          quote.reservedAmount,
+        );
+        if (!reserved) throw new InsufficientCreditsError();
       } else if (rail === "mpesa") {
-        const reserved = await tx.mpesaCredits.updateMany({
-          where: {
-            orgId: caller.orgId,
-            topUpBalanceUgx: { gte: quote.priceUgx },
-          },
-          data: { topUpBalanceUgx: { decrement: quote.priceUgx } },
-        });
-        if (reserved.count === 0) throw new InsufficientCreditsError();
+        const reserved = await reserveWalletAmount(
+          tx,
+          caller.orgId,
+          currency,
+          quote.reservedAmount,
+        );
+        if (!reserved) throw new InsufficientCreditsError();
       }
 
-      return tx.imageGeneration.create({
+      const created = await tx.imageGeneration.create({
         data: {
           orgId: caller.orgId,
           platformUserId: caller.platformUserId,
@@ -138,11 +153,28 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           costMicroUsd: quote.costMicroUsd,
           costUgx: quote.costUgx,
           priceUgx: quote.priceUgx,
+          priceKes: quote.priceKes,
+          reservedAmount:
+            rail === "momo" || rail === "mpesa" ? quote.reservedAmount : null,
+          reservedCurrency:
+            rail === "momo" || rail === "mpesa" ? currency : null,
           priceUsdCents: quote.priceUsdCents,
           pricingRail: rail,
         },
         select: { id: true },
       });
+      if (rail === "momo" || rail === "mpesa") {
+        await tx.walletTransaction.create({
+          data: {
+            orgId: caller.orgId,
+            currency,
+            amount: quote.reservedAmount,
+            kind: "generation_reserve",
+            idempotencyKey: `image:${created.id}:reserve`,
+          },
+        });
+      }
+      return created;
     });
     if (!result) {
       return NextResponse.json(
@@ -154,7 +186,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   } catch (error) {
     if (error instanceof InsufficientCreditsError) {
       return NextResponse.json(
-        { error: "Insufficient mobile money top-up balance", priceUgx: quote.priceUgx },
+        { error: `Insufficient ${currency} wallet balance`, priceUgx: quote.priceUgx, priceKes: quote.priceKes },
         { status: 402 },
       );
     }
@@ -190,8 +222,13 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           imageGenerationId: generationId,
           imagesUsed: 1,
           costMicroUsd: quote.costMicroUsd,
-          chargedUgx:
-            rail === "momo" || rail === "mpesa" ? quote.priceUgx : null,
+          currency: rail === "momo" || rail === "mpesa" ? currency : null,
+          chargedAmount:
+            rail === "momo" || rail === "mpesa"
+              ? quote.reservedAmount
+              : null,
+          chargedUgx: currency === "UGX" ? quote.reservedAmount : null,
+          chargedKes: currency === "KES" ? quote.reservedAmount : null,
         },
       });
       const updated = await tx.musicVideoScene.updateMany({
@@ -216,8 +253,11 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       sceneId: scene.id,
       assetId: asset.id,
       assetUrl,
-      priceUgx: rail === "momo" || rail === "mpesa" ? quote.priceUgx : undefined,
-      priceKes: rail === "mpesa" ? quote.priceKes : undefined,
+      priceUgx:
+        (rail === "momo" || rail === "mpesa") && currency === "UGX"
+          ? quote.priceUgx
+          : undefined,
+      priceKes: rail === "mpesa" && currency === "KES" ? quote.priceKes : undefined,
       priceUsd: quote.priceUsd,
     });
   } catch (error) {
@@ -234,22 +274,17 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         });
         if (failed.count === 0) return false;
 
-        if (rail === "momo") {
-          const refund = await tx.momoCredits.updateMany({
-            where: { orgId: caller.orgId },
-            data: { topUpBalanceUgx: { increment: quote.priceUgx } },
+        if (rail === "momo" || rail === "mpesa") {
+          await refundWalletAmount(tx, caller.orgId, currency, quote.reservedAmount);
+          await tx.walletTransaction.create({
+            data: {
+              orgId: caller.orgId,
+              currency,
+              amount: quote.reservedAmount,
+              kind: "generation_refund",
+              idempotencyKey: `image:${generationId}:refund`,
+            },
           });
-          if (refund.count === 0) {
-            throw new Error("Could not refund reserved image credits");
-          }
-        } else if (rail === "mpesa") {
-          const refund = await tx.mpesaCredits.updateMany({
-            where: { orgId: caller.orgId },
-            data: { topUpBalanceUgx: { increment: quote.priceUgx } },
-          });
-          if (refund.count === 0) {
-            throw new Error("Could not refund reserved image credits");
-          }
         }
         await tx.musicVideoScene.updateMany({
           where: { id: scene.id, status: "PENDING" },

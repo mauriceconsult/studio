@@ -11,6 +11,12 @@ import {
   quoteSong,
   toPublicQuote,
 } from "@/lib/pricing/quote";
+import {
+  currencyForRail,
+  parseCurrency,
+  railForCurrency,
+  WALLET_CURRENCY_COOKIE,
+} from "@/lib/pricing/currency";
 
 const resolutionSchema = z
   .enum(["480p", "580p", "720p"])
@@ -21,22 +27,26 @@ const schema = z.discriminatedUnion("type", [
     type: z.literal("song"),
     durationSeconds: z.number().int().min(10).max(600),
     thinking: z.boolean().optional(),
+    currency: z.enum(["UGX", "KES"]).optional(),
   }),
   z.object({
     type: z.literal("image"),
     count: z.number().int().min(1).max(50).default(1),
     width: z.number().int().min(512).max(4096).default(1920),
     height: z.number().int().min(512).max(4096).default(1080),
+    currency: z.enum(["UGX", "KES"]).optional(),
   }),
   z.object({
     type: z.literal("clip"),
     durationSeconds: z.number().int().min(3).max(10),
     resolution: resolutionSchema,
+    currency: z.enum(["UGX", "KES"]).optional(),
   }),
   z.object({
     type: z.literal("project"),
     musicVideoId: z.string().min(1),
     resolution: resolutionSchema,
+    currency: z.enum(["UGX", "KES"]).optional(),
   }),
 ]);
 
@@ -54,10 +64,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const rail = await pricingRailForOrg(caller.orgId);
+  const configuredRail = await pricingRailForOrg(caller.orgId);
   const input = parsed.data;
+  const selectedCurrency =
+    input.currency ??
+    parseCurrency(request.cookies.get(WALLET_CURRENCY_COOKIE)?.value) ??
+    null;
+  const currency =
+    selectedCurrency ?? currencyForRail(configuredRail);
+  const rail = selectedCurrency
+    ? railForCurrency(currency)
+    : configuredRail;
   let responseBody:
-    | { priceUgx: number; priceKes: number; priceUsd: number }
+    | { priceUgx: number; priceKes: number; priceUsd: number; currency: "UGX" | "KES"; reservedAmount: number }
     | {
         scenesReady: number;
         scenesToGenerate: number;
@@ -68,35 +87,41 @@ export async function POST(request: NextRequest) {
           priceUgx: number;
           priceKes: number;
           priceUsd: number;
+          currency: "UGX" | "KES";
+          reservedAmount: number;
         }>;
         priceUgx: number;
         priceKes: number;
         priceUsd: number;
+        currency: "UGX" | "KES";
+        reservedAmount: number;
         renderIncluded: true;
       };
-  let totalUgx: number;
+  let totalAmount: number;
 
   if (input.type === "song") {
-    const quote = quoteSong(input.durationSeconds, rail, input.thinking);
+    const quote = quoteSong(input.durationSeconds, rail, input.thinking, currency);
     responseBody = toPublicQuote(quote);
-    totalUgx = quote.priceUgx;
+    totalAmount = quote.reservedAmount;
   } else if (input.type === "image") {
     const quote = quoteImage(
       input.count,
       rail,
       input.width,
       input.height,
+      currency,
     );
     responseBody = toPublicQuote(quote);
-    totalUgx = quote.priceUgx;
+    totalAmount = quote.reservedAmount;
   } else if (input.type === "clip") {
     const quote = quoteClip(
       input.durationSeconds,
       input.resolution,
       rail,
+      currency,
     );
     responseBody = toPublicQuote(quote);
-    totalUgx = quote.priceUgx;
+    totalAmount = quote.reservedAmount;
   } else {
     const project = await prisma.musicVideo.findFirst({
       where: {
@@ -127,6 +152,7 @@ export async function POST(request: NextRequest) {
               clampClipSeconds(scene.endMs - scene.startMs),
               input.resolution,
               rail,
+              currency,
             )
           : quoteImage(
               1,
@@ -141,6 +167,7 @@ export async function POST(request: NextRequest) {
                 : project.aspectRatio === "1:1"
                   ? 1024
                   : 720,
+              currency,
             );
         return {
           sceneId: scene.id,
@@ -149,10 +176,13 @@ export async function POST(request: NextRequest) {
           priceUgx: quote.priceUgx,
           priceKes: quote.priceKes,
           priceUsd: quote.priceUsd,
+          currency: quote.currency,
+          reservedAmount: quote.reservedAmount,
         };
       });
-    totalUgx = lines.reduce((total, line) => total + line.priceUgx, 0);
+    const totalUgx = lines.reduce((total, line) => total + line.priceUgx, 0);
     const totalKes = lines.reduce((total, line) => total + line.priceKes, 0);
+    totalAmount = lines.reduce((total, line) => total + line.reservedAmount, 0);
     const totalUsdCents = lines.reduce(
       (total, line) => total + Math.round(line.priceUsd * 100),
       0,
@@ -164,35 +194,35 @@ export async function POST(request: NextRequest) {
       priceUgx: totalUgx,
       priceKes: totalKes,
       priceUsd: totalUsdCents / 100,
+      currency,
+      reservedAmount: totalAmount,
       renderIncluded: true,
     };
   }
 
-  let balanceUgx: number | undefined;
   let canAfford: boolean | undefined;
-  let balanceKes: number | undefined;
-  if (rail === "momo") {
+  let balance: number | undefined;
+  if (currency === "UGX" && (rail === "momo" || rail === "polar")) {
     const credits = await prisma.momoCredits.findUnique({
       where: { orgId: caller.orgId },
       select: { topUpBalanceUgx: true },
     });
-    balanceUgx = credits?.topUpBalanceUgx ?? 0;
-    canAfford = balanceUgx >= totalUgx;
-  } else if (rail === "mpesa") {
-    const credits = await prisma.mpesaCredits.findUnique({
+    balance = credits?.topUpBalanceUgx ?? 0;
+    canAfford = rail === "polar" || balance >= totalAmount;
+  } else if (currency === "KES") {
+    const wallet = await prisma.kesWallet.findUnique({
       where: { orgId: caller.orgId },
-      select: { topUpBalanceUgx: true },
+      select: { balance: true },
     });
-    balanceUgx = credits?.topUpBalanceUgx ?? 0;
-    balanceKes = Math.floor(balanceUgx / 32);
-    canAfford = balanceUgx >= totalUgx;
+    balance = wallet?.balance ?? 0;
+    canAfford = balance >= totalAmount;
   }
 
   return NextResponse.json({
     type: input.type,
     rail,
     ...responseBody,
-    ...(rail === "momo" ? { balanceUgx, canAfford } : {}),
-    ...(rail === "mpesa" ? { balanceKes, canAfford } : {}),
+    ...(currency === "UGX" ? { balanceUgx: balance, canAfford } : {}),
+    ...(currency === "KES" ? { balanceKes: balance, canAfford } : {}),
   });
 }

@@ -25,6 +25,7 @@ export const createSongSchema = z.object({
   language: z.string().trim().min(2).max(40).default("en"),
   tempoBpm: z.number().int().min(30).max(300).optional(),
   durationSeconds: z.number().int().min(10).max(600).default(120),
+  currency: z.enum(["UGX", "KES"]).optional(),
   voiceId: z.string().trim().min(1).max(200).optional(),
   sourceApp: z.string().trim().min(1).max(80).default("studio"),
   sourceEntityId: z.string().trim().max(200).optional(),
