@@ -407,8 +407,7 @@ export function DashboardView() {
           <p className="text-sm text-muted-foreground leading-relaxed max-w-xl">
             Max Creator&apos;s Studio combines your human ingenuity with
             tech-powered text, voice, image, lyrics, song, music video, video,
-            and course generation — for journalists chasing deadlines,
-            educators building courses, and creators who need great content fast.
+            and course generation — for professionals and creators who need great content first.
           </p>
         </div>
       </div>

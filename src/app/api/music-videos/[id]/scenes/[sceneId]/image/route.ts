@@ -11,6 +11,7 @@ import { pricingRailForOrg } from "@/lib/pricing/rail";
 import { generateStill } from "@/lib/stills/provider";
 import { assertActiveSubscription } from "@/lib/subscription-guard";
 import {
+  currencyForRail,
   parseCurrency,
   railForCurrency,
   WALLET_CURRENCY_COOKIE,
@@ -104,7 +105,9 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     null;
   const currency =
     selectedCurrency ??
-    (configuredRail === "mpesa" ? "KES" : "UGX");
+    currencyForRail(configuredRail);
+  const walletCurrency: "UGX" | "KES" =
+    currency === "KES" ? "KES" : "UGX";
   const rail = selectedCurrency
     ? railForCurrency(currency)
     : configuredRail;
@@ -126,7 +129,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         const reserved = await reserveWalletAmount(
           tx,
           caller.orgId,
-          currency,
+          walletCurrency,
           quote.reservedAmount,
         );
         if (!reserved) throw new InsufficientCreditsError();
@@ -134,7 +137,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         const reserved = await reserveWalletAmount(
           tx,
           caller.orgId,
-          currency,
+          walletCurrency,
           quote.reservedAmount,
         );
         if (!reserved) throw new InsufficientCreditsError();
@@ -157,7 +160,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           reservedAmount:
             rail === "momo" || rail === "mpesa" ? quote.reservedAmount : null,
           reservedCurrency:
-            rail === "momo" || rail === "mpesa" ? currency : null,
+            rail === "momo" || rail === "mpesa" ? walletCurrency : null,
           priceUsdCents: quote.priceUsdCents,
           pricingRail: rail,
         },
@@ -167,7 +170,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         await tx.walletTransaction.create({
           data: {
             orgId: caller.orgId,
-            currency,
+            currency: walletCurrency,
             amount: quote.reservedAmount,
             kind: "generation_reserve",
             idempotencyKey: `image:${created.id}:reserve`,
@@ -222,13 +225,13 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
           imageGenerationId: generationId,
           imagesUsed: 1,
           costMicroUsd: quote.costMicroUsd,
-          currency: rail === "momo" || rail === "mpesa" ? currency : null,
+          currency: rail === "momo" || rail === "mpesa" ? walletCurrency : null,
           chargedAmount:
             rail === "momo" || rail === "mpesa"
               ? quote.reservedAmount
               : null,
-          chargedUgx: currency === "UGX" ? quote.reservedAmount : null,
-          chargedKes: currency === "KES" ? quote.reservedAmount : null,
+          chargedUgx: walletCurrency === "UGX" ? quote.reservedAmount : null,
+          chargedKes: walletCurrency === "KES" ? quote.reservedAmount : null,
         },
       });
       const updated = await tx.musicVideoScene.updateMany({
@@ -275,11 +278,11 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         if (failed.count === 0) return false;
 
         if (rail === "momo" || rail === "mpesa") {
-          await refundWalletAmount(tx, caller.orgId, currency, quote.reservedAmount);
+          await refundWalletAmount(tx, caller.orgId, walletCurrency, quote.reservedAmount);
           await tx.walletTransaction.create({
             data: {
               orgId: caller.orgId,
-              currency,
+              currency: walletCurrency,
               amount: quote.reservedAmount,
               kind: "generation_refund",
               idempotencyKey: `image:${generationId}:refund`,

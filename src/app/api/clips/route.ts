@@ -14,6 +14,7 @@ import { failVideoClipGeneration } from "@/lib/music-video/output";
 import { assertActiveSubscription } from "@/lib/subscription-guard";
 import { pricingRailForOrg } from "@/lib/pricing/rail";
 import {
+  currencyForRail,
   parseCurrency,
   railForCurrency,
   WALLET_CURRENCY_COOKIE,
@@ -60,7 +61,9 @@ export async function POST(req: NextRequest) {
     null;
   const currency =
     selectedCurrency ??
-    (configuredRail === "mpesa" ? "KES" : "UGX");
+    currencyForRail(configuredRail);
+  const walletCurrency: "UGX" | "KES" =
+    currency === "KES" ? "KES" : "UGX";
   const pricingRail = selectedCurrency
     ? railForCurrency(currency)
     : configuredRail;
@@ -119,7 +122,7 @@ export async function POST(req: NextRequest) {
         const reserved = await reserveWalletAmount(
           tx,
           caller.orgId,
-          currency,
+          walletCurrency,
           quote.reservedAmount,
         );
         if (!reserved) throw new InsufficientClipCreditsError();
@@ -127,7 +130,7 @@ export async function POST(req: NextRequest) {
         const reserved = await reserveWalletAmount(
           tx,
           caller.orgId,
-          currency,
+          walletCurrency,
           quote.reservedAmount,
         );
         if (!reserved) throw new InsufficientClipCreditsError();
@@ -153,7 +156,7 @@ export async function POST(req: NextRequest) {
               : null,
           reservedCurrency:
             pricingRail === "momo" || pricingRail === "mpesa"
-              ? currency
+              ? walletCurrency
               : null,
           priceUsdCents: quote.priceUsdCents,
           pricingRail,
@@ -163,7 +166,7 @@ export async function POST(req: NextRequest) {
         await tx.walletTransaction.create({
           data: {
             orgId: caller.orgId,
-            currency,
+            currency: walletCurrency,
             amount: quote.reservedAmount,
             kind: "generation_reserve",
             idempotencyKey: `clip:${created.id}:reserve`,

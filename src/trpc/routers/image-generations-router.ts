@@ -106,6 +106,8 @@ export const imageGenerationsRouter = createTRPCRouter({
       await assertActiveSubscription(ctx.orgId);
       const currentRail = await pricingRailForOrg(ctx.orgId);
       const currency = input.currency ?? currencyForRail(currentRail);
+      const walletCurrency: "UGX" | "KES" =
+        currency === "KES" ? "KES" : "UGX";
       const pricingRail = input.currency ? railForCurrency(currency) : currentRail;
       const defaultDimensions =
         input.aspectRatio === "9:16"
@@ -118,7 +120,7 @@ export const imageGenerationsRouter = createTRPCRouter({
         pricingRail,
         input.width ?? defaultDimensions.width,
         input.height ?? defaultDimensions.height,
-        currency,
+        walletCurrency,
       );
 
       const record = await prisma.$transaction(async (tx) => {
@@ -126,7 +128,7 @@ export const imageGenerationsRouter = createTRPCRouter({
           const reserved = await reserveWalletAmount(
             tx,
             ctx.orgId,
-            currency,
+            walletCurrency,
             quote.reservedAmount,
           );
           if (!reserved) {
@@ -155,7 +157,7 @@ export const imageGenerationsRouter = createTRPCRouter({
                 : null,
             reservedCurrency:
               pricingRail === "momo" || pricingRail === "mpesa"
-                ? currency
+                ? walletCurrency
                 : null,
             priceUsdCents: quote.priceUsdCents,
             pricingRail,
@@ -168,7 +170,7 @@ export const imageGenerationsRouter = createTRPCRouter({
           await tx.walletTransaction.create({
             data: {
               orgId: ctx.orgId,
-              currency,
+              currency: walletCurrency,
               amount: quote.reservedAmount,
               kind: "generation_reserve",
               idempotencyKey: `image:${created.id}:reserve`,
@@ -211,14 +213,14 @@ export const imageGenerationsRouter = createTRPCRouter({
             costMicroUsd:      quote.costMicroUsd,
             currency:
               pricingRail === "momo" || pricingRail === "mpesa"
-                ? currency
+                ? walletCurrency
                 : null,
             chargedAmount:
               pricingRail === "momo" || pricingRail === "mpesa"
                 ? quote.reservedAmount
                 : null,
-            chargedUgx: currency === "UGX" ? quote.reservedAmount : null,
-            chargedKes: currency === "KES" ? quote.reservedAmount : null,
+            chargedUgx: walletCurrency === "UGX" ? quote.reservedAmount : null,
+            chargedKes: walletCurrency === "KES" ? quote.reservedAmount : null,
             month:             new Date().getMonth() + 1,
             year:              new Date().getFullYear(),
           },
@@ -244,13 +246,13 @@ export const imageGenerationsRouter = createTRPCRouter({
             await refundWalletAmount(
               tx,
               ctx.orgId,
-              currency,
+              walletCurrency,
               quote.reservedAmount,
             );
             await tx.walletTransaction.create({
               data: {
                 orgId: ctx.orgId,
-                currency,
+                currency: walletCurrency,
                 amount: quote.reservedAmount,
                 kind: "generation_refund",
                 idempotencyKey: `image:${record.id}:refund`,

@@ -8,6 +8,7 @@ import { assertActiveSubscription } from "@/lib/subscription-guard";
 import { quoteSong, toPublicQuote } from "@/lib/pricing/quote";
 import { pricingRailForOrg } from "@/lib/pricing/rail";
 import {
+  currencyForRail,
   parseCurrency,
   railForCurrency,
   WALLET_CURRENCY_COOKIE,
@@ -147,7 +148,9 @@ export async function POST(request: NextRequest) {
     null;
   const currency =
     selectedCurrency ??
-    (configuredRail === "mpesa" ? "KES" : "UGX");
+    currencyForRail(configuredRail);
+  const walletCurrency: "UGX" | "KES" =
+    currency === "KES" ? "KES" : "UGX";
   const pricingRail = selectedCurrency
     ? railForCurrency(currency)
     : configuredRail;
@@ -156,10 +159,10 @@ export async function POST(request: NextRequest) {
   try {
     song = await prisma.$transaction(async (tx) => {
       if (pricingRail === "momo") {
-        const reserved = await reserveWalletAmount(tx, orgId, currency, quote.reservedAmount);
+        const reserved = await reserveWalletAmount(tx, orgId, walletCurrency, quote.reservedAmount);
         if (!reserved) throw new InsufficientSongCreditsError();
       } else if (pricingRail === "mpesa") {
-        const reserved = await reserveWalletAmount(tx, orgId, currency, quote.reservedAmount);
+        const reserved = await reserveWalletAmount(tx, orgId, walletCurrency, quote.reservedAmount);
         if (!reserved) throw new InsufficientSongCreditsError();
       }
       const created = await tx.songGeneration.create({
@@ -188,7 +191,7 @@ export async function POST(request: NextRequest) {
               ? quote.reservedAmount
               : null,
           reservedCurrency:
-            pricingRail === "momo" || pricingRail === "mpesa" ? currency : null,
+            pricingRail === "momo" || pricingRail === "mpesa" ? walletCurrency : null,
           priceUsdCents: quote.priceUsdCents,
           pricingRail,
         },
@@ -198,7 +201,7 @@ export async function POST(request: NextRequest) {
         await tx.walletTransaction.create({
           data: {
             orgId,
-            currency,
+            currency: walletCurrency,
             amount: quote.reservedAmount,
             kind: "generation_reserve",
             idempotencyKey: `song:${created.id}:reserve`,
