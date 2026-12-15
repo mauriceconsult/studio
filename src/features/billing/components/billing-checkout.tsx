@@ -12,12 +12,12 @@ const PLANS: Record<Plan, { name: string; priceUgx: number; description: string 
   starter: {
     name: "Starter",
     priceUgx: 50_000,
-    description: "For individuals exploring AI creation",
+    description: "For individuals exploring AI creation. Pay as you go basis, i.e, you only pay for what you use.",
   },
   pro: {
     name: "Pro",
     priceUgx: 120_000,
-    description: "For creators and educators",
+    description: "For creators and educators who want to use AI to create content. Pay as you go basis, i.e, you only pay for what you use.",
   },
 };
 

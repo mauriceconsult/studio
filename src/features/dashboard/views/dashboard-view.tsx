@@ -15,6 +15,8 @@ import {
   ArrowRight,
   Sparkles,
   ChevronRight,
+  Music2,
+  Disc3,
 } from "lucide-react";
 import { EcosystemApp, useStudioContext } from "@/hooks/use-studio-context";
 
@@ -68,6 +70,30 @@ const FEATURES = [
       "Turn scripts and articles into polished video content ready to publish.",
     href: "/videos",
     accent: "bg-orange-50 text-orange-700 border-orange-100",
+  },
+  {
+    icon: Music2,
+    title: "Lyrics Generation",
+    description:
+      "Write original, structured lyrics for songs in any genre or mood.",
+    href: "/lyrics-generations",
+    accent: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-100",
+  },
+  {
+    icon: Disc3,
+    title: "Songs",
+    description:
+      "Generate complete songs from a prompt, lyrics, and your preferred style.",
+    href: "/songs",
+    accent: "bg-pink-50 text-pink-700 border-pink-100",
+  },
+  {
+    icon: Clapperboard,
+    title: "Music Videos",
+    description:
+      "Turn songs and lyrics into scene-by-scene videos ready to render and publish.",
+    href: "/music-videos",
+    accent: "bg-indigo-50 text-indigo-700 border-indigo-100",
   },
 ] as const;
 
@@ -370,18 +396,19 @@ export function DashboardView() {
         <HeroPattern />
         <div className="relative px-6 py-12 lg:px-16 lg:py-20 max-w-3xl">
           <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground mb-4">
-            Max AI Studio
+            Max Creator&apos;s Studio
           </p>
           <h1 className="text-3xl lg:text-4xl font-semibold tracking-tight text-foreground leading-tight mb-4">
             Create faster,{" "}
             <span className="text-muted-foreground font-normal">
-              AI generation in one place.
+              Integration tools in one place.
             </span>
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed max-w-xl">
-            Max AI Studio brings together AI-powered text, voice, image, video,
-            and course generation — for journalists chasing deadlines, educators
-            building courses, and creators who need great content fast.
+            Max Creator&apos;s Studio combines your human ingenuity with
+            tech-powered text, voice, image, lyrics, song, music video, video,
+            and course generation — for journalists chasing deadlines,
+            educators building courses, and creators who need great content fast.
           </p>
         </div>
       </div>
