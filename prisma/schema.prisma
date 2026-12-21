@@ -12,7 +12,8 @@ model ChatIdentityMapping {
   managerUserId String   @unique
   /// Hash of the normalized email, written by the reviewed import or webhook.
   emailHash     String
-  needsReview   Boolean  @default(false)
+  needsReview   Boolean   @default(false)
+  lastEventAt   DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }
@@ -34,6 +35,12 @@ model ProcessedClerkWebhookEvent {
   status      String    @default("processing")
   receivedAt  DateTime  @default(now())
   processedAt DateTime?
+}
+
+model ClerkUserTombstone {
+  clerkUserId    String   @id
+  deletedEventAt DateTime
+  recordedAt     DateTime @default(now())
 }
 
 model ChatBillingOwner {
