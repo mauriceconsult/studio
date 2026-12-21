@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import { getManagerUserId } from "@/lib/manager-identity";
 
 export async function resolveCaller(request?: Request) {
   if (request?.signal.aborted) return null;
@@ -8,6 +9,6 @@ export async function resolveCaller(request?: Request) {
   return {
     userId,
     orgId,
-    platformUserId: userId,
+    platformUserId: await getManagerUserId(userId),
   };
 }

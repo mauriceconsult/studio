@@ -3,6 +3,8 @@ import type {
   GenerateTextInput,
   GenerateTextResult,
 } from "../types";
+import { createMaxintelChatClient } from "@/lib/chat/maxintel-client";
+import "server-only";
 
 const MAXINTEL_TIMEOUT_MS = 90_000; // longer than Anthropic — Maxintel makes downstream calls
 
@@ -79,3 +81,30 @@ export const maxintelProvider: TextGenerationProvider = {
     };
   },
 };
+
+export interface MaxintelChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface MaxintelChatPayload {
+  userId: string;
+  organizationId: string;
+  systemPrompt: string;
+  messages: MaxintelChatMessage[];
+}
+
+export async function chat(
+  payload: MaxintelChatPayload,
+  signal: AbortSignal,
+): Promise<Response> {
+  const productSecret = process.env.MAXINTEL_PRODUCT_SECRET;
+  if (!productSecret) {
+    throw new Error("MAXINTEL_PRODUCT_SECRET is not configured");
+  }
+
+  const baseUrl = (
+    process.env.MAXINTEL_API_URL ?? "https://maxintel.maxnovate.com"
+  ).replace(/\/$/, "");
+  return createMaxintelChatClient(productSecret, fetch, baseUrl)(payload, signal);
+}

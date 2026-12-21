@@ -71,6 +71,7 @@ export const env = createEnv({
     PLATFORM_API_URL: z.string().min(1),
     PLATFORM_API_KEY: z.string().min(1),
     INSTASKUL_URL: z.string().min(1),
+    MAXINTEL_PRODUCT_SECRET: z.string().min(1).optional(),
 
     // ── Auth ───────────────────────────────────────────────────────────────────
     CLERK_SECRET_KEY: z.string().min(1),

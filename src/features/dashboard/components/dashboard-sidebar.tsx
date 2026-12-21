@@ -31,6 +31,7 @@ import {
   FileText,
   ImageIcon,
   Music2,
+  MessageCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { UsageContainer } from "@/features/billing/components/usage-container";
@@ -116,6 +117,7 @@ export function DashboardSidebar() {
     { title: "Music videos",     url: "/music-videos",      icon: Clapperboard },
     { title: "Courses",          url: "/courses",           icon: BookOpen     },
     { title: "Videos",           url: "/videos",            icon: Clapperboard },
+    { title: "Max AI Chat",      url: "/chat",              icon: MessageCircle },
   ];
 
   const othersMenuItems: MenuItem[] = [

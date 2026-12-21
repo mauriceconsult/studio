@@ -13,6 +13,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { clerkClient } from "@clerk/nextjs/server";
 import { Webhook } from "svix";
 import { upsertUser, grantAccess } from "@/lib/platform";
 
@@ -92,6 +93,15 @@ export async function POST(req: NextRequest) {
       name,
       phone,
       avatarUrl,
+    });
+
+    const clerk = await clerkClient();
+    const existingUser = await clerk.users.getUser(data.id);
+    await clerk.users.updateUserMetadata(data.id, {
+      privateMetadata: {
+        ...existingUser.privateMetadata,
+        managerUserId: platformUser.id,
+      },
     });
 
     // On new user — grant studio access automatically
