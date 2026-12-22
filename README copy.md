@@ -84,6 +84,11 @@ npx prisma migrate dev
 npm run dev
 ```
 
+### Reviewed Studio chat identity import
+
+The import reviewer ID is an unauthenticated operator-supplied label, not a
+verified identity. See [HANDOFF.md](./HANDOFF.md) for the import procedure.
+
 ### Required environment variables
 
 ```env
