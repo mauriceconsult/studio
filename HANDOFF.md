@@ -49,7 +49,7 @@ missing hash or Clerk errors. A 60-second cache can delay detection until it
 expires. Clerk Backend API calls and their rate limits must be accounted for;
 caller and owner membership are rechecked without that cache. The access
 endpoint reports local eligibility only: billingChecked is false even for ok.
-The later chat transport must use runWithChatAccess before any upstream call.
+The chat transport uses runWithChatAccess before any upstream call.
 Studio subscription checks explicitly disallow the development test bypass.
 
 Chat is off by default; CHAT_ENABLED=true is required. The server-only
@@ -63,13 +63,21 @@ unmerged and undeployed, so live Studio behavior remains unverified. Matching
 secrets, deployment and staging verification remain prerequisites.
 
 The future UI must say that chat credit is separate from the Studio wallet
-and link to Manager billing. It must not resend a messageId while its stream
-is in flight. A reservation_conflict is shown as already being processed and
+and link to Manager billing. It must use sendChatMessage, which prevents the
+same messageId from being resent while its stream is in flight. A reservation_conflict is shown as already being processed and
 must never be automatically retried. provider_error is HTTP 502 and retryable
 by the user; zero-output reservations are released, while partial output
 after abort or error is settled. Preserve Retry-After for rate_limited.
 Studio's 20-message, 4,000-character and 96-KiB caps remain stricter than
 the Maxintel README's backstop limits.
+
+POST /api/chat accepts only conversationId, messageId and messages. The
+server derives the caller and organization from the session and the Manager
+ID from the stored owner mapping; it never accepts those identities from the
+client. It uses MAXINTEL_API_URL (the same base URL as /platform/generate)
+and a separate MAXINTEL_PRODUCT_SECRET, refuses redirects, maps upstream
+errors before streaming and passes SSE bytes through. The product secret is
+never exposed to the client or logged. Transport failures do not auto-retry.
 
 ## Test environment
 
