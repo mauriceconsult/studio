@@ -10,6 +10,7 @@
     "worker:music-video": "tsx scripts/music-video-worker.ts",
     "lint": "eslint",
     "test:unit": "tsx --test src/lib/pricing/quote.test.ts scripts/check-env.test.mjs",
+    "test:e2e": "npm --prefix e2e test",
     "sync-api": "tsx scripts/sync-api.ts"
   },
   "engines": {

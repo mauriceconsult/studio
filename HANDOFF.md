@@ -94,6 +94,16 @@ External CI, if any, must not install or build inside e2e/; its configuration
 needs separate confirmation. Vercel deployment exclusion is unverified: the
 local clone has no linked Vercel project, so no .vercelignore was added.
 
+## Lockfile defect for repository owner
+
+On pristine origin/develop 55e2a73, online npm ci with npm 11.19.0 fails
+with EUSAGE because the root package lock is out of sync. The reported
+problems include missing webpack@5.114.2, enhanced-resolve@5.21.2 not
+satisfying 5.27.3, and tapable@2.3.3 not satisfying 2.3.6. This also occurs
+in the chat branch; it is not caused by the offline blocker. The repository
+owner should investigate and review a separate lockfile repair. Do not
+regenerate the root lockfile as part of this chat rebuild.
+
 ## Test environment
 
 After schema changes, `prisma generate` may run online to obtain its engines;
