@@ -43,6 +43,13 @@ model ClerkUserTombstone {
   recordedAt     DateTime @default(now())
 }
 
+model ClerkUserWebhookState {
+  clerkUserId String   @id
+  lastEventAt DateTime
+  deletedAt   DateTime?
+  updatedAt   DateTime @updatedAt
+}
+
 model ChatBillingOwner {
   orgId       String   @id
   clerkUserId String
