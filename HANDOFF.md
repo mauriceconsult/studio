@@ -79,6 +79,21 @@ and a separate MAXINTEL_PRODUCT_SECRET, refuses redirects, maps upstream
 errors before streaming and passes SSE bytes through. The product secret is
 never exposed to the client or logged. Transport failures do not auto-retry.
 
+## Lint baseline for music-feature owner
+
+On pristine origin/develop 55e2a73, root lint has four existing
+react-hooks/set-state-in-effect errors: one in
+src/features/music-videos/views/music-video-editor.tsx, two in
+src/features/music-videos/views/music-videos-view.tsx, and one in
+src/features/songs/views/songs-view.tsx. The editor also has two existing
+warnings: @typescript-eslint/no-unused-vars and @next/next/no-img-element.
+Compare root lint by severity, rule, file and count; changed files must lint
+cleanly. Do not suppress these errors or ignore their files.
+
+External CI, if any, must not install or build inside e2e/; its configuration
+needs separate confirmation. Vercel deployment exclusion is unverified: the
+local clone has no linked Vercel project, so no .vercelignore was added.
+
 ## Test environment
 
 After schema changes, `prisma generate` may run online to obtain its engines;
