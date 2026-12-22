@@ -51,6 +51,10 @@ caller and owner membership are rechecked without that cache. The access
 endpoint reports local eligibility only: billingChecked is false even for ok.
 The chat transport uses runWithChatAccess before any upstream call.
 Studio subscription checks explicitly disallow the development test bypass.
+An unresolved billing market produces service_unavailable: the organization
+setup is incomplete, so contact an admin. UI copy must not suggest retrying
+will fix an unresolved market. Malformed non-string country metadata retains
+the previous TypeError; improved validation may be reviewed separately.
 
 Chat is off by default; CHAT_ENABLED=true is required. The server-only
 MAXINTEL_PRODUCT_SECRET must be set and nonempty. Never log or expose it.

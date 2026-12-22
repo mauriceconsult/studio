@@ -1,32 +1,11 @@
-import { clerkClient } from "@clerk/nextjs/server";
-import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { TRPCError } from "@trpc/server";
 
 import { prisma } from "@/lib/db";
 import { assertActiveSubscription } from "@/lib/subscription-guard";
 import { createIdentityCache, type AccessServices } from "./access";
+import { getChatMemberRole, getChatOrganizationMetadata, getClerkUserSnapshot } from "./identity-facade";
 
-export async function getChatMemberRole(orgId: string, userId: string): Promise<string | null> {
-  const client = await clerkClient();
-  const result = await client.organizations.getOrganizationMembershipList({
-    organizationId: orgId,
-    userId: [userId],
-    limit: 1,
-  });
-  return result.data.find((item) => item.publicUserData?.userId === userId)?.role ?? null;
-}
-
-const getIdentity = createIdentityCache(async (userId) => {
-  const client = await clerkClient();
-  try {
-    const user = await client.users.getUser(userId);
-    const email = user.emailAddresses.find((item) => item.id === user.primaryEmailAddressId)?.emailAddress ?? null;
-    return { status: "found", email };
-  } catch (error) {
-    if (isClerkAPIResponseError(error) && error.status === 404) return { status: "missing" };
-    throw error;
-  }
-});
+const getIdentity = createIdentityCache(getClerkUserSnapshot);
 
 export const chatAccessServices: AccessServices = {
   getRole: getChatMemberRole,
@@ -45,7 +24,7 @@ export const chatAccessServices: AccessServices = {
   getIdentity,
   async hasSubscription(orgId) {
     try {
-      await assertActiveSubscription(orgId, { allowTestBypass: false });
+      await assertActiveSubscription(orgId, { allowTestBypass: false, getOrganizationMetadata: getChatOrganizationMetadata });
       return true;
     } catch (error) {
       if (error instanceof TRPCError && error.code === "FORBIDDEN" && error.message === "SUBSCRIPTION_REQUIRED") {

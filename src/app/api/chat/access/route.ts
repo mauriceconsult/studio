@@ -1,8 +1,8 @@
-import { resolveCaller } from "@/lib/auth";
+import { getChatSession } from "@/lib/chat/identity-facade";
 import { checkChatAccess, publicChatAccess, readChatConfig } from "@/lib/chat/access";
 
 export async function GET(request: Request) {
-  const caller = await resolveCaller(request);
+  const caller = await getChatSession(request);
   if (!caller) return Response.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 
   const { enabled, configured } = readChatConfig({

@@ -1,10 +1,10 @@
-import { resolveCaller } from "@/lib/auth";
+import { getChatSession } from "@/lib/chat/identity-facade";
 import { assignChatOwner } from "@/lib/chat/owner";
-import { getChatMemberRole } from "@/lib/chat/services";
+import { getChatMemberRole } from "@/lib/chat/identity-facade";
 import { prisma } from "@/lib/db";
 
 export async function POST(request: Request) {
-  const caller = await resolveCaller(request);
+  const caller = await getChatSession(request);
   if (!caller) return Response.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 
   const result = await assignChatOwner(caller, prisma, getChatMemberRole);

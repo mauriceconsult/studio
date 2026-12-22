@@ -24,7 +24,10 @@ import type { Rail } from "@/lib/pricing/quote";
 
 export async function assertActiveSubscription(
   orgId: string,
-  options?: { allowTestBypass?: boolean },
+  options?: {
+    allowTestBypass?: boolean;
+    getOrganizationMetadata?: (orgId: string) => Promise<{ country?: unknown; billingProvider?: unknown } | null | undefined>;
+  },
 ): Promise<void> {
   // ── Dev test bypass ────────────────────────────────────────────────────────
   // Set ENABLE_TEST_BYPASS=true in .env.local to skip subscription checks.
@@ -37,15 +40,13 @@ export async function assertActiveSubscription(
     return;
   }
 
-  const client = await clerkClient();
-  const org = await client.organizations.getOrganization({
-    organizationId: orgId,
-  });
-  const market: MarketOrUnresolved = deriveMarket(
-    org.publicMetadata?.country as string | undefined,
-  );
+  const metadata = options?.getOrganizationMetadata
+    ? await options.getOrganizationMetadata(orgId)
+    : (await (await clerkClient()).organizations.getOrganization({ organizationId: orgId })).publicMetadata;
+  // Preserve the resolver's behavior for unvalidated Clerk metadata.
+  const market: MarketOrUnresolved = Reflect.apply(deriveMarket, undefined, [metadata?.country]);
   assertMarketResolved(market, orgId);
-  const configured = org.publicMetadata?.billingProvider;
+  const configured = metadata?.billingProvider;
   const provider: Rail =
     configured === "momo" || configured === "mpesa" || configured === "polar"
       ? configured

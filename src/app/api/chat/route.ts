@@ -1,9 +1,9 @@
-import { resolveCaller } from "@/lib/auth";
+import { getChatSession } from "@/lib/chat/identity-facade";
 import { readChatConfig } from "@/lib/chat/access";
 import { handleChatTransport } from "@/lib/chat/transport";
 
 export async function POST(request: Request) {
-  const caller = await resolveCaller(request);
+  const caller = await getChatSession(request);
   if (!caller) return Response.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 
   const secret = process.env.MAXINTEL_PRODUCT_SECRET;
