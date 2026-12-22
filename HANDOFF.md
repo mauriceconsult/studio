@@ -43,12 +43,33 @@ If Clerk exhausts its retries, use the reviewed import for absent mappings and
 the required chat-time Clerk checks to detect stale identity. Existing
 mappings require review; the import never overwrites them.
 
-Chat-time Clerk reconciliation remains required before enabling chat:
-check current owner existence and primary email server-side, compare its
-normalized hash, and fail closed on missing users, mismatch, missing hash or
-Clerk errors. A roughly 60-second cache can delay detection until it expires.
-The Clerk Backend API call and its rate limits must be accounted for; org
-membership must also be rechecked at chat time.
+Chat access checks current owner existence and primary email server-side,
+compares the normalized hash, and fails closed on missing users, mismatch,
+missing hash or Clerk errors. A 60-second cache can delay detection until it
+expires. Clerk Backend API calls and their rate limits must be accounted for;
+caller and owner membership are rechecked without that cache. The access
+endpoint reports local eligibility only: billingChecked is false even for ok.
+The later chat transport must use runWithChatAccess before any upstream call.
+Studio subscription checks explicitly disallow the development test bypass.
+
+Chat is off by default; CHAT_ENABLED=true is required. The server-only
+MAXINTEL_PRODUCT_SECRET must be set and nonempty. Never log or expose it.
+No wallet bridge or organization-level credit is provided. One owner's
+Manager balance is shared across their apps and organizations.
+
+The Maxintel README at 6e994df describes Maxnovate, not Studio. Studio product
+registration is on Maxintel branch studio-product-chat at bf5255c; it is
+unmerged and undeployed, so live Studio behavior remains unverified. Matching
+secrets, deployment and staging verification remain prerequisites.
+
+The future UI must say that chat credit is separate from the Studio wallet
+and link to Manager billing. It must not resend a messageId while its stream
+is in flight. A reservation_conflict is shown as already being processed and
+must never be automatically retried. provider_error is HTTP 502 and retryable
+by the user; zero-output reservations are released, while partial output
+after abort or error is settled. Preserve Retry-After for rate_limited.
+Studio's 20-message, 4,000-character and 96-KiB caps remain stricter than
+the Maxintel README's backstop limits.
 
 ## Test environment
 

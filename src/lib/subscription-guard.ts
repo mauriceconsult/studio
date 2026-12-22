@@ -22,11 +22,15 @@ import {
 } from "@/lib/billing/market";
 import type { Rail } from "@/lib/pricing/quote";
 
-export async function assertActiveSubscription(orgId: string): Promise<void> {
+export async function assertActiveSubscription(
+  orgId: string,
+  options?: { allowTestBypass?: boolean },
+): Promise<void> {
   // ── Dev test bypass ────────────────────────────────────────────────────────
   // Set ENABLE_TEST_BYPASS=true in .env.local to skip subscription checks.
   // Never set this in production — SKIP_ENV_VALIDATION will not help you here.
   if (
+    options?.allowTestBypass !== false &&
     process.env.NODE_ENV === "development" &&
     process.env.ENABLE_TEST_BYPASS === "true"
   ) {
